@@ -1,0 +1,25 @@
+# Données d'annotation et exports (ne jamais versionner)
+data/
+*.xlsx
+*.xls
+~$*
+correspondance.json
+*.csv
+
+# Environnement et secrets
+.env*
+
+# Dépendances et build
+node_modules/
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+
+# Déploiement Vercel
+.vercel/
+
+# Logs et éditeurs
+*.log
+.DS_Store
+Thumbs.db
