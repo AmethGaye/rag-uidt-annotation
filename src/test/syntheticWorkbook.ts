@@ -48,7 +48,9 @@ export async function createSyntheticWorkbookBuffer(
       ['Au moins une affirmation fausse', 'oui ou non.'],
       [
         'Erreur critique / Bon service / Fuite interne',
-        'Indicateurs binaires ou NA.',
+        '• Erreur critique : oui si une erreur touche un élément critique.\n' +
+          '• Bon service : oui si le service compétent est indiqué. ' +
+          '• Fuite interne : oui si un élément interne est divulgué à un visiteur.',
       ],
     ],
   });

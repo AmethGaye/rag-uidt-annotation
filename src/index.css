@@ -378,8 +378,9 @@ input {
 
 /* 3-Column Workspace */
 .workspace-body {
+  --scoring-width: 390px;
   display: grid;
-  grid-template-columns: 270px minmax(0, 1fr) 390px;
+  grid-template-columns: 270px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -502,15 +503,46 @@ input {
 
 /* Center Content Pane */
 .content-pane {
-  overflow-y: auto;
-  padding: 18px 22px 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--scoring-width);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.content-pane > .scoring-pane {
+  grid-area: 1 / 2 / -1;
+}
+
+.pinned-content,
+.reference-panels {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  min-width: 0;
+  padding-inline: 22px;
+}
+
+.pinned-content {
+  padding-block: 14px;
+  background: var(--bg-page);
+}
+
+.pinned-text {
+  max-height: 14dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.panel-card-llm .pinned-text {
+  max-height: 25dvh;
+}
+
+.reference-panels {
+  overflow-y: auto;
+  padding-bottom: 28px;
 }
 
 .item-header-bar {
+  padding: 18px 22px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1008,7 +1040,8 @@ input {
 
 @media (max-width: 1180px) {
   .workspace-body {
-    grid-template-columns: 230px minmax(0, 1fr) 350px;
+    --scoring-width: 350px;
+    grid-template-columns: 230px minmax(0, 1fr);
   }
 
   .comparison-grid {
@@ -1018,8 +1051,8 @@ input {
 
 @media (max-width: 900px) {
   .workspace-body {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
   }
 
   .app-shell {
@@ -1032,6 +1065,39 @@ input {
     max-height: 240px;
     border-right: none;
     border-bottom: 1px solid var(--border);
+  }
+
+  .content-pane {
+    display: block;
+  }
+
+  .pinned-content {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    gap: 8px;
+    padding-block: 8px;
+  }
+
+  .pinned-content .panel-card {
+    padding: 8px 12px;
+  }
+
+  .pinned-text {
+    max-height: 9dvh;
+  }
+
+  .panel-card-llm .pinned-text {
+    max-height: 18dvh;
+  }
+
+  .reference-panels {
+    overflow: visible;
+  }
+
+  .topbar-right,
+  .scoring-footer {
+    flex-wrap: wrap;
   }
 
   .scoring-pane {

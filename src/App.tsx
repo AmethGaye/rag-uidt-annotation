@@ -317,29 +317,29 @@ export function App() {
           row={currentRow}
           index={selectedIndex}
           total={rows.length}
-        />
-
-        <ScoringPanel
-          row={currentRow}
-          fieldSpecs={workbook.fieldSpecs}
-          criteria={workbook.guidelines.criteria}
-          canGoPrev={selectedIndex > 0}
-          canGoNext={selectedIndex < rows.length - 1}
-          hasNextIncomplete={
-            nextIncompleteIndex >= 0 && nextIncompleteIndex !== selectedIndex
-          }
-          onChangeValue={handleChangeValue}
-          onClearRow={handleClearCurrentRow}
-          onPrev={() => setSelectedIndex((idx) => Math.max(0, idx - 1))}
-          onNext={() =>
-            setSelectedIndex((idx) => Math.min(rows.length - 1, idx + 1))
-          }
-          onNextIncomplete={() => {
-            if (nextIncompleteIndex >= 0) {
-              setSelectedIndex(nextIncompleteIndex);
+        >
+          <ScoringPanel
+            row={currentRow}
+            fieldSpecs={workbook.fieldSpecs}
+            criteria={workbook.guidelines.criteria}
+            canGoPrev={selectedIndex > 0}
+            canGoNext={selectedIndex < rows.length - 1}
+            hasNextIncomplete={
+              nextIncompleteIndex >= 0 && nextIncompleteIndex !== selectedIndex
             }
-          }}
-        />
+            onChangeValue={handleChangeValue}
+            onClearRow={handleClearCurrentRow}
+            onPrev={() => setSelectedIndex((idx) => Math.max(0, idx - 1))}
+            onNext={() =>
+              setSelectedIndex((idx) => Math.min(rows.length - 1, idx + 1))
+            }
+            onNextIncomplete={() => {
+              if (nextIncompleteIndex >= 0) {
+                setSelectedIndex(nextIncompleteIndex);
+              }
+            }}
+          />
+        </ContentComparisonPane>
       </main>
 
       {showConsignes && (

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { SafeMarkdown } from '../components/SafeMarkdown';
@@ -121,18 +121,32 @@ describe('App annotation flow', () => {
     const pane = screen.getByRole('region', {
       name: /Contenu de la réponse à annoter/i,
     });
-    const articleLabels = Array.from(pane.querySelectorAll('article')).map((el) =>
-      el.getAttribute('aria-label'),
-    );
-    expect(articleLabels).toEqual([
+    const articles = within(pane).getAllByRole('article');
+    const articleLabels = [
       'Question',
       "Réponse à noter (venant de l'IA)",
       'Éléments attendus',
       'Réponse de référence',
-    ]);
+    ];
+    expect(articles).toHaveLength(articleLabels.length);
+    articleLabels.forEach((label, index) => {
+      expect(articles[index]).toHaveAccessibleName(label);
+    });
 
     // Raw HTML in LLM answer is not rendered as DOM element
     expect(document.querySelector('script')).toBeNull();
+
+    const scoringHelp = [
+      ['Erreur critique', 'oui si une erreur touche un élément critique.'],
+      ['Bon service', 'oui si le service compétent est indiqué.'],
+      ['Fuite interne', 'oui si un élément interne est divulgué à un visiteur.'],
+    ];
+    for (const [criterion, text] of scoringHelp) {
+      const helpButton = screen.getByRole('button', { name: `Aide pour ${criterion}` });
+      fireEvent.click(helpButton);
+      const helpBox = helpButton.closest('.score-field')?.querySelector('.score-help-box');
+      expect(helpBox?.textContent).toBe(text);
+    }
 
     // Score Justesse = 3, then toggle back off to empty
     const justesseGroup = screen.getByRole('group', { name: 'Justesse' });

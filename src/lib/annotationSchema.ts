@@ -155,10 +155,27 @@ export function findCriterionDescription(
   const exact = criteria.find((c) => c.criterion.trim().toLowerCase() === normalizedHeader);
   if (exact) return exact.description;
 
-  const grouped = criteria.find((c) =>
-    c.criterion.toLowerCase().includes(normalizedHeader),
+  const grouped = criteria.find((c) => c.criterion.toLowerCase().includes(normalizedHeader));
+  if (!grouped) return undefined;
+
+  const groupName = grouped.criterion.toLowerCase();
+  const labels = ANNOTATION_FIELD_DEFAULTS.map((spec) => spec.header).filter((label) =>
+    groupName.includes(label.toLowerCase()),
   );
-  return grouped?.description;
+  if (labels.length < 2) return grouped.description;
+
+  const escapedLabels = labels.map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const sectionHeading = new RegExp(
+    `(?:^|[\\r\\n•])[^\\S\\r\\n]*(?:[•*-][^\\S\\r\\n]*)?(${escapedLabels.join('|')})[^\\S\\r\\n]*:`,
+    'gi',
+  );
+  const sections = grouped.description.split(sectionHeading);
+  if (sections.length === 1) return grouped.description;
+
+  const labelIndex = sections.findIndex(
+    (section, index) => index % 2 === 1 && section.toLowerCase() === normalizedHeader,
+  );
+  return labelIndex === -1 ? undefined : sections[labelIndex + 1]?.trim();
 }
 
 /**
