@@ -248,7 +248,7 @@ describe('App annotation flow', () => {
 
     fireEvent.click(reviewTab);
     await drop('relecture.xlsx');
-    expect(await screen.findByText('Question T-001 — élément 1 sur 2', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText('T-001-e1', {}, { timeout: 5000 })).toBeVisible();
     const reviewPane = screen.getByRole('region', { name: 'Contenu de la relecture' });
     const reviewTools = within(reviewPane).getByRole('complementary', { name: 'Panneau de relecture' });
     const scoringTab = within(reviewTools).getByRole('tab', { name: 'Grille de notation' });
@@ -281,7 +281,7 @@ describe('App annotation flow', () => {
     expect(beforeUnload.defaultPrevented).toBe(false);
     fireEvent.click(elementTab);
     fireEvent.click(within(navigation).getByRole('button', { name: 'Suivante' }));
-    expect(screen.getByText('Question T-001 — élément 2 sur 2')).toBeInTheDocument();
+    expect(screen.getByText('T-001-e2')).toBeVisible();
     expect(elementTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('link', { name: 'Ouvrir le document' })).toBeNull();
     fireEvent.click(scoringTab);
@@ -303,7 +303,7 @@ describe('App annotation flow', () => {
 
     const restored = render(<App />);
     expect(screen.getByRole('tab', { name: 'Relecture des références' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('Question T-001 — élément 2 sur 2')).toBeInTheDocument();
+    expect(await screen.findByText('T-001-e2')).toBeVisible();
     expect(screen.getByTitle('Temps de travail dans cet onglet')).toHaveTextContent('00:02:03');
     expect(screen.getByRole('tab', { name: /^À faire/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'Élément à vérifier' })).toHaveAttribute('aria-selected', 'true');

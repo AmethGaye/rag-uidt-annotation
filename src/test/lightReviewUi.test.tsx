@@ -44,7 +44,9 @@ describe('Parcours de relecture allégée', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Élément à vérifier' }));
     expect(screen.getByText('Citation retrouvée')).toHaveClass('badge-success');
     fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
-    expect(screen.getByText('Question T-002 — élément 2', { exact: true })).toBeVisible();
+    const title = screen.getByRole('heading', { name: 'Question' });
+    expect(title.nextElementSibling).toBe(screen.getByText('T-002-e2'));
+    expect(screen.queryByText('Question T-002 — élément 2')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
     expect(screen.getByText('Citation introuvable : à vérifier')).toHaveClass('badge-warning');
     fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
@@ -75,7 +77,8 @@ describe('Parcours de relecture allégée', () => {
     expect(within(sidebar).getAllByRole('button')).toHaveLength(2);
     fireEvent.change(filter, { target: { value: 'petite catégorie' } });
     expect(within(sidebar).getAllByRole('button')).toHaveLength(1);
-    expect(screen.getByText('Question T-018')).toBeVisible();
+    const question = screen.getByRole('article', { name: 'Question' });
+    expect(within(question).getByText('T-018')).toBeVisible();
     expect(screen.queryByText('Anomalie signalée')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
     choose('Comportement attendu correct', 'oui');

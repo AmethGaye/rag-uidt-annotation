@@ -673,6 +673,10 @@ pre {
   grid-area: 1 / 2 / -1;
 }
 
+[data-layout='reference-review'] .content-pane {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
 .pinned-content,
 .reference-panels {
   display: flex;
@@ -1171,7 +1175,8 @@ pre {
   padding: var(--space-3);
 }
 
-.review-element .panel-card-header {
+.review-element .panel-card-header,
+.review-question-header {
   flex-wrap: wrap;
 }
 

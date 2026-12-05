@@ -26,6 +26,7 @@ interface ReferenceReviewPaneProps {
 
 export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: ReferenceReviewPaneProps) {
   const isQuestion = row.volet === 'questions';
+  const questionBadge = isQuestion ? row.questionId : row.code || row.questionId;
   const detailTab = isQuestion ? 'motif' : 'element';
   const tabs = [
     { id: 'notation', label: 'Grille de notation' },
@@ -73,22 +74,14 @@ export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: Refe
   );
   return (
     <section className="content-pane" aria-label="Contenu de la relecture">
-      <div className="item-header-bar">
-        <div className="item-header-meta">
-          <span className="item-index">
-            {row.questionId && 'Question ' + row.questionId}
-            {!isQuestion && <>{row.questionId ? ' — élément ' : 'Élément '}{row.elementIndex}
-              {row.elementTotal !== null && ' sur ' + row.elementTotal}</>}
-          </span>
-          {!isQuestion && row.code && <span className="badge">{row.code}</span>}
-          {isQuestion && row.caseType && <span className="badge">Type de cas : {row.caseType}</span>}
-        </div>
-      </div>
-
       <div className="pinned-content" key={`pinned-${row.rowNumber}`}>
         <article className="panel-card" aria-labelledby={questionTitleId}>
-          <div className="panel-card-header">
-            <h2 className="panel-card-label" id={questionTitleId}>Question</h2>
+          <div className="panel-card-header review-question-header">
+            <div className="item-header-meta">
+              <h2 className="panel-card-label" id={questionTitleId}>Question</h2>
+              {questionBadge && <span className="badge">{questionBadge}</span>}
+              {isQuestion && row.caseType && <span className="badge">Type de cas : {row.caseType}</span>}
+            </div>
             {behaviors.length > 0 && (
               <span className="badge badge-accent">
                 Comportement attendu :{' '}
