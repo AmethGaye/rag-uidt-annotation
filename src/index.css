@@ -1097,16 +1097,61 @@ pre {
 
 .scoring-footer {
   display: flex;
-  flex-wrap: wrap;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 16px;
+  gap: 4px;
+  padding: 10px 6px;
   border-top: 1px solid var(--border);
   background: var(--bg-subtle);
+  overflow-x: auto;
+}
+
+.scoring-footer .btn-sm {
+  flex-shrink: 0;
+  gap: 4px;
+  padding-inline: 6px;
+  font-size: var(--size-label);
 }
 
 /* Reference review */
+.review-tabs {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding-inline: 6px;
+}
+
+.review-tabs .workspace-tab {
+  flex: 1;
+  padding-inline: 6px;
+  font-size: var(--size-label);
+}
+
+.review-tabpanel:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+}
+
+.review-tabpanel:focus-visible {
+  outline-offset: -2px;
+}
+
+.review-scoring:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.review-element {
+  overflow: auto;
+  padding: var(--space-3);
+}
+
+.review-element .panel-card-header {
+  flex-wrap: wrap;
+}
+
 .review-source > h3 {
   margin-top: var(--space-4);
 }
@@ -1305,8 +1350,7 @@ pre {
     overflow: visible;
   }
 
-  .topbar-right,
-  .scoring-footer {
+  .topbar-right {
     flex-wrap: wrap;
   }
 

@@ -238,23 +238,36 @@ describe('App annotation flow', () => {
     drop('relecture.xlsx');
     expect(await screen.findByText('Question T-001 — élément 1 sur 2')).toBeInTheDocument();
     const reviewPane = screen.getByRole('region', { name: 'Contenu de la relecture' });
-    const reviewGrid = within(reviewPane).getByRole('complementary', { name: 'Grille de relecture' });
+    const reviewTools = within(reviewPane).getByRole('complementary', { name: 'Panneau de relecture' });
+    const scoringTab = within(reviewTools).getByRole('tab', { name: 'Grille de notation' });
+    const elementTab = within(reviewTools).getByRole('tab', { name: 'Élément à vérifier' });
+    const navigation = within(reviewTools).getByRole('navigation', { name: 'Navigation entre les lignes' });
     expect(reviewPane).toHaveClass('content-pane');
-    expect(reviewGrid.parentElement).toBe(reviewPane);
-    expect(within(reviewPane).getByRole('article', { name: 'Élément à vérifier' }).parentElement)
-      .toHaveClass('pinned-content');
-    expect(screen.getByRole('link', { name: 'Ouvrir le document' })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(reviewTools.parentElement).toBe(reviewPane);
+    expect(scoringTab).toHaveAttribute('aria-selected', 'true');
+    expect(within(navigation).getAllByRole('button')).toHaveLength(3);
+    fireEvent.keyDown(scoringTab, { key: 'ArrowRight' });
+    expect(elementTab).toHaveFocus();
+    expect(elementTab).toHaveAttribute('aria-selected', 'true');
+    const elementPanel = within(reviewTools).getByRole('tabpanel', { name: 'Élément à vérifier' });
+    expect(within(elementPanel).getByRole('article', { name: 'Élément à vérifier' })).toBeVisible();
+    expect(within(elementPanel).getByRole('link', { name: 'Ouvrir le document' })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(within(navigation).getByRole('button', { name: 'Suivante' })).toBeVisible();
+    fireEvent.click(scoringTab);
     fireEvent.click(within(screen.getByRole('group', { name: 'Citation exacte' })).getByRole('button', { name: 'non' }));
     expect(screen.getByRole('status')).toHaveTextContent('Écrivez la raison en une phrase dans Remarque');
     fireEvent.click(screen.getByRole('button', { name: 'Télécharger .xlsx' }));
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('dont 1 avec une remarque attendue'));
     await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Uint8Array), 'relecture.xlsx'));
     fireEvent.change(screen.getByRole('textbox', { name: 'Remarque' }), { target: { value: 'Motif fictif.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
+    fireEvent.click(elementTab);
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Suivante' }));
     expect(screen.getByText('Question T-001 — élément 2 sur 2')).toBeInTheDocument();
+    expect(elementTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('link', { name: 'Ouvrir le document' })).toBeNull();
+    fireEvent.click(scoringTab);
     expect(screen.getByTitle('Jugé sur la première ligne de la question')).toHaveTextContent('NA');
     expect(screen.queryByRole('group', { name: 'Comportement attendu correct' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Ouvrir le document' })).toBeNull();
 
     fireEvent.click(annotationTab);
     expect(within(screen.getByRole('group', { name: 'Justesse' })).getByRole('button', { name: '2' }))

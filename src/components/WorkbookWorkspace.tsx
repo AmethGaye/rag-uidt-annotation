@@ -5,6 +5,7 @@ import { ContentComparisonPane } from './ContentComparisonPane';
 import { FileDropScreen } from './FileDropScreen';
 import { ReferenceReviewPane } from './ReferenceReviewPane';
 import { ResponseSidebar } from './ResponseSidebar';
+import { RowNavigation } from './RowNavigation';
 import { ScoringPanel } from './ScoringPanel';
 import {
   clearRowValues,
@@ -292,13 +293,18 @@ export function WorkbookWorkspace({
       row={currentRow}
       fieldSpecs={workbook.fieldSpecs}
       criteria={workbook.guidelines.criteria}
+      onChangeValue={handleChangeValue}
+      onClearRow={handleClearCurrentRow}
+    />
+  );
+
+  const navigation = (
+    <RowNavigation
       canGoPrev={selectedIndex > 0}
       canGoNext={selectedIndex < rows.length - 1}
       hasNextIncomplete={
         nextIncompleteIndex >= 0 && nextIncompleteIndex !== selectedIndex
       }
-      onChangeValue={handleChangeValue}
-      onClearRow={handleClearCurrentRow}
       onPrev={() => setSelectedIndex((idx) => Math.max(0, idx - 1))}
       onNext={() =>
         setSelectedIndex((idx) => Math.min(rows.length - 1, idx + 1))
@@ -410,10 +416,13 @@ export function WorkbookWorkspace({
         />
 
         {currentRow.schemaId === 'relecture' ? (
-          <ReferenceReviewPane key={currentRow.rowNumber} row={currentRow}>{scoring}</ReferenceReviewPane>
+          <ReferenceReviewPane row={currentRow} scoring={scoring} navigation={navigation} />
         ) : (
           <ContentComparisonPane row={currentRow} index={selectedIndex} total={rows.length}>
-            {scoring}
+            <aside className="scoring-pane" aria-label="Grille de notation">
+              {scoring}
+              {navigation}
+            </aside>
           </ContentComparisonPane>
         )}
       </main>

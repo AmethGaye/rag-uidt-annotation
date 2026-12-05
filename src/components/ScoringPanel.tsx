@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
   Eraser,
   HelpCircle,
   Lock,
@@ -26,35 +24,22 @@ interface ScoringPanelProps {
   row: WorkbookRow;
   fieldSpecs: AnnotationFieldSpec[];
   criteria: CriterionGuideline[];
-  canGoPrev: boolean;
-  canGoNext: boolean;
-  hasNextIncomplete: boolean;
   onChangeValue: (key: string, value: string | number | null) => void;
   onClearRow: () => void;
-  onPrev: () => void;
-  onNext: () => void;
-  onNextIncomplete: () => void;
 }
 
 export function ScoringPanel({
   row,
   fieldSpecs,
   criteria,
-  canGoPrev,
-  canGoNext,
-  hasNextIncomplete,
   onChangeValue,
   onClearRow,
-  onPrev,
-  onNext,
-  onNextIncomplete,
 }: ScoringPanelProps) {
   const [openHelpKeys, setOpenHelpKeys] = useState<Record<string, boolean>>({});
 
   const filledCount = getRowFilledCount(row);
   const total = getRequiredFieldCount(row);
   const expectedCount = row.schemaId === 'annotation' ? row.expectedElementsCount : null;
-  const title = row.schemaId === 'relecture' ? 'Grille de relecture' : 'Grille de notation';
   const canClear = fieldSpecs.some(({ key }) => isValueFilled(row.values[key]) && !getFieldLockReason(row, key));
   const warnings = getRowWarnings(row);
 
@@ -63,10 +48,10 @@ export function ScoringPanel({
   };
 
   return (
-    <aside className="scoring-pane" aria-label={title}>
+    <>
       <div className="scoring-header">
         <div>
-          <h2 className="scoring-header-title">{title}</h2>
+          {row.schemaId === 'annotation' && <h2 className="scoring-header-title">Grille de notation</h2>}
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             {filledCount} / {total} critères renseignés
           </span>
@@ -286,37 +271,6 @@ export function ScoringPanel({
           );
         })}
       </div>
-
-      <div className="scoring-footer">
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={onPrev}
-          disabled={!canGoPrev}
-        >
-          <ChevronLeft size={14} /> Précédente
-        </button>
-
-        {hasNextIncomplete && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onNextIncomplete}
-            title="Aller à la prochaine réponse incomplète"
-          >
-            Prochaine à faire
-          </button>
-        )}
-
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={onNext}
-          disabled={!canGoNext}
-        >
-          Suivante <ChevronRight size={14} />
-        </button>
-      </div>
-    </aside>
+    </>
   );
 }

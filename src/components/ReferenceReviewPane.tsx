@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 import type { ReferenceReviewRow } from '../types/annotation';
 import { ExpectedElementsList } from './ExpectedElementsList';
@@ -14,21 +14,45 @@ const BEHAVIORS = new Map([
   ['orienter', 'Orienter vers le bon service'],
 ]);
 
-export function ReferenceReviewPane({ row, children }: { row: ReferenceReviewRow; children: ReactNode }) {
-  const [copyMessage, setCopyMessage] = useState('');
-  const questionTitleId = useId();
-  const sourceTitleId = useId();
-  const behaviors = row.expectedBehavior.split(',').map((code) => code.trim()).filter(Boolean);
-  const link = row.link.trim();
-  const elementType = row.elementType.trim().toLowerCase();
+const REVIEW_TABS = [
+  { id: 'notation', label: 'Grille de notation' },
+  { id: 'element', label: 'Élément à vérifier' },
+] as const;
 
-  const copyPath = async () => {
-    try {
-      await navigator.clipboard.writeText(row.filePath);
-      setCopyMessage('Chemin copié.');
-    } catch {
-      setCopyMessage('Copie indisponible. Sélectionnez le chemin pour le copier.');
+type ReviewTab = typeof REVIEW_TABS[number]['id'];
+
+interface ReferenceReviewPaneProps {
+  row: ReferenceReviewRow;
+  scoring: ReactNode;
+  navigation: ReactNode;
+}
+
+export function ReferenceReviewPane({ row, scoring, navigation }: ReferenceReviewPaneProps) {
+  const [activeTab, setActiveTab] = useState<ReviewTab>('notation');
+  const questionTitleId = useId();
+  const tabPrefix = useId();
+  const behaviors = row.expectedBehavior.split(',').map((code) => code.trim()).filter(Boolean);
+
+  const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, tab: ReviewTab) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    let next: ReviewTab;
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        next = tab === 'notation' ? 'element' : 'notation';
+        break;
+      case 'Home':
+        next = 'notation';
+        break;
+      case 'End':
+        next = 'element';
+        break;
+      default:
+        return;
     }
+    event.preventDefault();
+    setActiveTab(next);
+    document.getElementById(tabPrefix + '-tab-' + next)?.focus();
   };
 
   return (
@@ -43,7 +67,7 @@ export function ReferenceReviewPane({ row, children }: { row: ReferenceReviewRow
         </div>
       </div>
 
-      <div className="pinned-content">
+      <div className="pinned-content" key={`pinned-${row.rowNumber}`}>
         <article className="panel-card" aria-labelledby={questionTitleId}>
           <div className="panel-card-header">
             <h2 className="panel-card-label" id={questionTitleId}>Question</h2>
@@ -58,52 +82,9 @@ export function ReferenceReviewPane({ row, children }: { row: ReferenceReviewRow
             <SafeMarkdown content={row.questionText} />
           </div>
         </article>
-
-        <article className="panel-card panel-card-llm" aria-labelledby={sourceTitleId}>
-          <div className="panel-card-header">
-            <h2 className="panel-card-label" id={sourceTitleId}>Élément à vérifier</h2>
-            {elementType && (
-              <span className={elementType === 'critique' ? 'badge badge-danger' : 'badge badge-warning'}>
-                {elementType}
-              </span>
-            )}
-          </div>
-          <div className="pinned-text review-source" role="group" aria-labelledby={sourceTitleId} tabIndex={0}>
-            <SafeMarkdown content={row.element} />
-            <h3 className="panel-card-label">Citation</h3>
-            {row.quote.trim() ? <blockquote>« {row.quote.trim()} »</blockquote>
-              : <p className="empty-text">Aucune citation renseignée.</p>}
-            <dl className="review-source-details">
-              {row.document && <div><dt>Document</dt><dd>{row.document}</dd></div>}
-              {row.page && <div><dt>Page</dt><dd>{row.page}</dd></div>}
-              {row.filePath && (
-                <div>
-                  <dt>Fichier</dt>
-                  <dd><code>{row.filePath}</code></dd>
-                  <dd>
-                    <button type="button" className="btn btn-sm" onClick={() => void copyPath()}>
-                      <Copy size={14} aria-hidden="true" /> Copier le chemin
-                    </button>
-                    {copyMessage && <p role="status">{copyMessage}</p>}
-                  </dd>
-                </div>
-              )}
-              {link && (
-                <div>
-                  <dt>Lien</dt>
-                  <dd>
-                    {/^https?:\/\//i.test(link)
-                      ? <a href={link} target="_blank" rel="noopener noreferrer">Ouvrir le document <ExternalLink size={13} aria-hidden="true" /></a>
-                      : link}
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </div>
-        </article>
       </div>
 
-      <div className="reference-panels">
+      <div className="reference-panels" key={`reference-${row.rowNumber}`}>
         <article className="panel-card panel-card-expected" aria-label="Éléments attendus">
           <div className="panel-card-header"><h2 className="panel-card-label">Éléments attendus</h2></div>
           <ExpectedElementsList content={row.expectedElements} />
@@ -127,7 +108,109 @@ export function ReferenceReviewPane({ row, children }: { row: ReferenceReviewRow
           )}
         </article>
       </div>
-      {children}
+      <aside className="scoring-pane" aria-label="Panneau de relecture">
+        <div className="workspace-tabs review-tabs" role="tablist" aria-label="Outils de relecture">
+          {REVIEW_TABS.map(({ id, label }) => (
+            <button
+              key={id}
+              id={tabPrefix + '-tab-' + id}
+              type="button"
+              role="tab"
+              className="workspace-tab"
+              aria-selected={activeTab === id}
+              aria-controls={tabPrefix + '-panel-' + id}
+              tabIndex={activeTab === id ? 0 : -1}
+              onClick={() => setActiveTab(id)}
+              onKeyDown={(event) => handleTabKey(event, id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div
+          className="review-tabpanel review-scoring"
+          id={tabPrefix + '-panel-notation'}
+          role="tabpanel"
+          aria-labelledby={tabPrefix + '-tab-notation'}
+          hidden={activeTab !== 'notation'}
+          tabIndex={0}
+        >
+          {scoring}
+        </div>
+        <div
+          key={row.rowNumber}
+          className="review-tabpanel review-element"
+          id={tabPrefix + '-panel-element'}
+          role="tabpanel"
+          aria-labelledby={tabPrefix + '-tab-element'}
+          hidden={activeTab !== 'element'}
+          tabIndex={0}
+        >
+          <ReviewSource row={row} />
+        </div>
+        {navigation}
+      </aside>
     </section>
+  );
+}
+
+function ReviewSource({ row }: { row: ReferenceReviewRow }) {
+  const [copyMessage, setCopyMessage] = useState('');
+  const sourceTitleId = useId();
+  const link = row.link.trim();
+  const elementType = row.elementType.trim().toLowerCase();
+
+  const copyPath = async () => {
+    try {
+      await navigator.clipboard.writeText(row.filePath);
+      setCopyMessage('Chemin copié.');
+    } catch {
+      setCopyMessage('Copie indisponible. Sélectionnez le chemin pour le copier.');
+    }
+  };
+
+  return (
+    <article className="panel-card panel-card-llm" aria-labelledby={sourceTitleId}>
+      <div className="panel-card-header">
+        <h2 className="panel-card-label" id={sourceTitleId}>Élément à vérifier</h2>
+        {elementType && (
+          <span className={elementType === 'critique' ? 'badge badge-danger' : 'badge badge-warning'}>
+            {elementType}
+          </span>
+        )}
+      </div>
+      <div className="review-source">
+        <SafeMarkdown content={row.element} />
+        <h3 className="panel-card-label">Citation</h3>
+        {row.quote.trim() ? <blockquote>« {row.quote.trim()} »</blockquote>
+          : <p className="empty-text">Aucune citation renseignée.</p>}
+        <dl className="review-source-details">
+          {row.document && <div><dt>Document</dt><dd>{row.document}</dd></div>}
+          {row.page && <div><dt>Page</dt><dd>{row.page}</dd></div>}
+          {row.filePath && (
+            <div>
+              <dt>Fichier</dt>
+              <dd><code>{row.filePath}</code></dd>
+              <dd>
+                <button type="button" className="btn btn-sm" onClick={() => void copyPath()}>
+                  <Copy size={14} aria-hidden="true" /> Copier le chemin
+                </button>
+                {copyMessage && <p role="status">{copyMessage}</p>}
+              </dd>
+            </div>
+          )}
+          {link && (
+            <div>
+              <dt>Lien</dt>
+              <dd>
+                {/^https?:\/\//i.test(link)
+                  ? <a href={link} target="_blank" rel="noopener noreferrer">Ouvrir le document <ExternalLink size={13} aria-hidden="true" /></a>
+                  : link}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
+    </article>
   );
 }
