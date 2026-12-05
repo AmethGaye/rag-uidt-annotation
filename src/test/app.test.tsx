@@ -243,6 +243,10 @@ describe('App annotation flow', () => {
     const elementTab = within(reviewTools).getByRole('tab', { name: 'Élément à vérifier' });
     const navigation = within(reviewTools).getByRole('navigation', { name: 'Navigation entre les lignes' });
     expect(reviewPane).toHaveClass('content-pane');
+    const reviewCards = within(reviewPane).getAllByRole('article');
+    expect(reviewCards[0]).toHaveAccessibleName('Question');
+    expect(reviewCards[1]).toHaveAccessibleName('Réponse de référence');
+    expect(reviewCards[2]).toHaveAccessibleName('Éléments attendus');
     expect(reviewTools.parentElement).toBe(reviewPane);
     expect(scoringTab).toHaveAttribute('aria-selected', 'true');
     expect(within(navigation).getAllByRole('button')).toHaveLength(3);

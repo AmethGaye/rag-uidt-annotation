@@ -85,6 +85,17 @@ export function ReferenceReviewPane({ row, scoring, navigation }: ReferenceRevie
       </div>
 
       <div className="reference-panels" key={`reference-${row.rowNumber}`}>
+        <article className="panel-card" aria-label="Réponse de référence">
+          <div className="panel-card-header"><h2 className="panel-card-label">Réponse de référence</h2></div>
+          <SafeMarkdown content={row.referenceAnswer} />
+          {row.context.trim() && (
+            <div className="reference-context">
+              <h3 className="panel-card-label">Contexte</h3>
+              <SafeMarkdown content={row.context} />
+            </div>
+          )}
+        </article>
+
         <article className="panel-card panel-card-expected" aria-label="Éléments attendus">
           <div className="panel-card-header"><h2 className="panel-card-label">Éléments attendus</h2></div>
           <ExpectedElementsList content={row.expectedElements} />
@@ -96,17 +107,6 @@ export function ReferenceReviewPane({ row, scoring, navigation }: ReferenceRevie
             <SafeMarkdown content={row.missingCorpusPart} />
           </article>
         )}
-
-        <article className="panel-card" aria-label="Réponse de référence">
-          <div className="panel-card-header"><h2 className="panel-card-label">Réponse de référence</h2></div>
-          <SafeMarkdown content={row.referenceAnswer} />
-          {row.context.trim() && (
-            <div className="reference-context">
-              <h3 className="panel-card-label">Contexte</h3>
-              <SafeMarkdown content={row.context} />
-            </div>
-          )}
-        </article>
       </div>
       <aside className="scoring-pane" aria-label="Panneau de relecture">
         <div className="workspace-tabs review-tabs" role="tablist" aria-label="Outils de relecture">
