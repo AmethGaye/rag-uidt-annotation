@@ -237,6 +237,12 @@ describe('App annotation flow', () => {
     fireEvent.click(reviewTab);
     drop('relecture.xlsx');
     expect(await screen.findByText('Question T-001 — élément 1 sur 2')).toBeInTheDocument();
+    const reviewPane = screen.getByRole('region', { name: 'Contenu de la relecture' });
+    const reviewGrid = within(reviewPane).getByRole('complementary', { name: 'Grille de relecture' });
+    expect(reviewPane).toHaveClass('content-pane');
+    expect(reviewGrid.parentElement).toBe(reviewPane);
+    expect(within(reviewPane).getByRole('article', { name: 'Élément à vérifier' }).parentElement)
+      .toHaveClass('pinned-content');
     expect(screen.getByRole('link', { name: 'Ouvrir le document' })).toHaveAttribute('rel', 'noopener noreferrer');
     fireEvent.click(within(screen.getByRole('group', { name: 'Citation exacte' })).getByRole('button', { name: 'non' }));
     expect(screen.getByRole('status')).toHaveTextContent('Écrivez la raison en une phrase dans Remarque');

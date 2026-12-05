@@ -118,12 +118,12 @@ export function ScoringPanel({
 
                 <div className="score-field-actions">
                   {!isModified && isFilled && initialValue !== null && (
-                    <span className="badge" style={{ fontSize: 11 }}>
+                    <span className="badge">
                       Initial
                     </span>
                   )}
                   {isModified && (
-                    <span className="badge badge-accent" style={{ fontSize: 11 }}>
+                    <span className="badge badge-accent">
                       Modifié
                     </span>
                   )}
