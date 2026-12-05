@@ -32,9 +32,16 @@ export function ReviewCitation({ row }: { row: Pick<ElementReviewRow, 'quote' | 
       <div className="citation-heading">
         <h3 className="panel-card-label">Citation</h3>
         {overflows && (
-          <button type="button" className="icon-btn" aria-controls={id} aria-expanded={expanded}
-            aria-label={expanded ? 'Replier la citation' : 'Déplier la citation'} onClick={() => setExpanded(!expanded)}>
-            {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          <button
+            type="button"
+            className="btn btn-sm citation-toggle"
+            aria-controls={id}
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Replier la citation' : 'Déplier la citation'}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {expanded ? 'Replier' : 'Déplier'}
+            {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
           </button>
         )}
       </div>
@@ -46,7 +53,7 @@ export function ReviewCitation({ row }: { row: Pick<ElementReviewRow, 'quote' | 
       {isElements && row.quoteFound === 'non' && <span className="badge badge-warning">Texte introuvable : à vérifier</span>}
       {text ? (
         <blockquote>
-          <p id={id} ref={paragraph} className="review-excerpt" style={{ WebkitLineClamp: isElements && !expanded ? 3 : 'unset' }}>
+          <p id={id} ref={paragraph} className={isElements && !expanded ? 'review-excerpt is-collapsed' : 'review-excerpt'}>
             « {text} »
           </p>
         </blockquote>

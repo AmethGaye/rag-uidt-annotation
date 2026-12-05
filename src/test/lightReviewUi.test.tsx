@@ -39,13 +39,15 @@ describe('Parcours de relecture allégée', () => {
     render(<><style>{'.review-excerpt { line-height: 20px; }'}</style>
       <ReviewCitation row={{ volet: 'elements', quote: quoteText, quoteFound: 'oui' }} /></>);
     const quote = screen.getByText('« ' + quoteText + ' »');
-    expect(quote.style.webkitLineClamp).toBe('3');
+    expect(quote).toHaveClass('is-collapsed');
     const expandQuote = screen.getByRole('button', { name: 'Déplier la citation' });
+    expect(expandQuote).toHaveTextContent('Déplier');
     fireEvent.click(expandQuote);
-    expect(quote.style.webkitLineClamp).toBe('unset');
+    expect(quote).not.toHaveClass('is-collapsed');
     expect(expandQuote).toHaveAttribute('aria-expanded', 'true');
+    expect(expandQuote).toHaveTextContent('Replier');
     fireEvent.click(expandQuote);
-    expect(quote.style.webkitLineClamp).toBe('3');
+    expect(quote).toHaveClass('is-collapsed');
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
