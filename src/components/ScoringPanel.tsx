@@ -26,7 +26,6 @@ export interface ScoringPanelProps {
   criteria: CriterionGuideline[];
   onChangeValue: (key: string, value: string | number | null) => void;
   onClearRow: () => void;
-  showTitle?: boolean;
   children?: ReactNode;
 }
 
@@ -36,7 +35,6 @@ export function ScoringPanel({
   criteria,
   onChangeValue,
   onClearRow,
-  showTitle = row.schemaId === 'annotation',
   children,
 }: ScoringPanelProps) {
   const [openHelpKeys, setOpenHelpKeys] = useState<Record<string, boolean>>({});
@@ -55,7 +53,7 @@ export function ScoringPanel({
     <>
       <div className="scoring-header">
         <div>
-          {showTitle && <h2 className="scoring-header-title">Grille de notation</h2>}
+          {row.schemaId === 'annotation' && <h2 className="scoring-header-title">Grille de notation</h2>}
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             {filledCount} / {total} critères renseignés
           </span>

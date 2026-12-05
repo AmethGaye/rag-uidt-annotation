@@ -54,7 +54,7 @@ describe('Parcours de relecture allégée', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('affiche le rappel uniquement quand la grille et la source sont en onglets', async () => {
+  it('garde les deux onglets et le rappel en tête de grille même sur grand écran', async () => {
     let wide = false;
     const width = new EventTarget();
     vi.stubGlobal('matchMedia', (media: string) => {
@@ -74,14 +74,18 @@ describe('Parcours de relecture allégée', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Élément à vérifier' }));
     resize(true);
     expect(reminder()).toBeNull();
-    expect(screen.queryByRole('tablist', { name: 'Outils de relecture' })).toBeNull();
-    expect(screen.getByRole('complementary', { name: 'Source de l’élément' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Grille de notation' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Élément à vérifier' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: 'Élément à vérifier' })).toBeVisible();
+    expect(screen.queryByRole('tabpanel', { name: 'Grille de notation' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
+    const grid = screen.getByRole('tabpanel', { name: 'Grille de notation' });
+    expect(grid.querySelector('.scoring-scroll')?.firstElementChild).toBe(reminder());
+    expect(reminder()).toBeVisible();
+    expect(screen.queryByRole('article', { name: 'Élément à vérifier' })).toBeNull();
     expect(within(screen.getByRole('group', { name: 'Élément soutenu par la citation' })).getByRole('button', { name: 'oui' }))
       .toHaveAttribute('aria-pressed', 'true');
     resize(false);
-    expect(screen.getByRole('tab', { name: 'Élément à vérifier' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
+    expect(screen.getByRole('tab', { name: 'Grille de notation' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
     expect(reminder()).toHaveTextContent('Réserver une place');
   });

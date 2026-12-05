@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 import type { ElementReviewRow, QuestionReviewRow, ReferenceReviewRow } from '../types/annotation';
 import { ExpectedElementsList } from './ExpectedElementsList';
@@ -19,28 +19,14 @@ const BEHAVIORS = new Map([
 
 type ReviewTab = 'notation' | 'element' | 'motif';
 
-const WIDE_REVIEW = '(min-width: 1440px)';
-
-function subscribeToWidth(onChange: () => void) {
-  const query = window.matchMedia?.(WIDE_REVIEW);
-  query?.addEventListener('change', onChange);
-  return () => query?.removeEventListener('change', onChange);
-}
-
-function isWideReview() {
-  return window.matchMedia?.(WIDE_REVIEW).matches ?? false;
-}
-
 interface ReferenceReviewPaneProps {
   draftKey: string;
   row: ReferenceReviewRow;
-  scoringProps: Omit<ScoringPanelProps, 'row' | 'showTitle' | 'children'>;
+  scoringProps: Omit<ScoringPanelProps, 'row' | 'children'>;
   navigation: ReactNode;
 }
 
 export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }: ReferenceReviewPaneProps) {
-  const wide = useSyncExternalStore(subscribeToWidth, isWideReview);
-  const sideBySide = wide && row.volet === 'elements';
   const isQuestion = row.volet === 'questions';
   const questionBadge = isQuestion ? row.questionId : row.code || row.questionId;
   const detailTab = isQuestion ? 'motif' : 'element';
@@ -52,6 +38,7 @@ export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }:
   const [activeTab, setActiveTab] = useState<ReviewTab>(() =>
     readLocal(tabKey) === detailTab ? detailTab : 'notation',
   );
+  const sourceVisible = activeTab === detailTab;
   const selectTab = (next: ReviewTab) => {
     setActiveTab(next);
     writeLocal(tabKey, next);
@@ -89,7 +76,7 @@ export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }:
     </article>
   );
   return (
-    <section className={sideBySide ? 'content-pane review-side-by-side' : 'content-pane'} aria-label="Contenu de la relecture">
+    <section className="content-pane" aria-label="Contenu de la relecture">
       <div className="pinned-content" key={`pinned-${row.rowNumber}`}>
         <article className="panel-card" aria-labelledby={questionTitleId}>
           <div className="panel-card-header review-question-header">
@@ -133,13 +120,8 @@ export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }:
           </article>
         )}
       </div>
-      {sideBySide && (
-        <aside className="review-element review-source-pane" aria-label="Source de l’élément">
-          <ReviewSource key={row.rowNumber} row={row} />
-        </aside>
-      )}
       <aside className="scoring-pane" aria-label="Panneau de relecture">
-        {!sideBySide && <div className="workspace-tabs review-tabs" role="tablist" aria-label="Outils de relecture">
+        <div className="workspace-tabs review-tabs" role="tablist" aria-label="Outils de relecture">
           {tabs.map(({ id, label }) => (
             <button
               key={id}
@@ -156,31 +138,30 @@ export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }:
               {label}
             </button>
           ))}
-        </div>}
+        </div>
         <div
           className="review-tabpanel review-scoring"
           id={tabPrefix + '-panel-notation'}
-          role={sideBySide ? 'region' : 'tabpanel'}
-          aria-label={sideBySide ? 'Grille de notation' : undefined}
-          aria-labelledby={sideBySide ? undefined : tabPrefix + '-tab-notation'}
-          hidden={!sideBySide && activeTab !== 'notation'}
-          tabIndex={sideBySide ? undefined : 0}
+          role="tabpanel"
+          aria-labelledby={tabPrefix + '-tab-notation'}
+          hidden={activeTab !== 'notation'}
+          tabIndex={0}
         >
-          <ScoringPanel row={row} {...scoringProps} showTitle={sideBySide}>
-            {row.volet === 'elements' && !sideBySide && <ReviewReminder key={row.rowNumber} row={row} />}
+          <ScoringPanel row={row} {...scoringProps}>
+            {row.volet === 'elements' && !sourceVisible && <ReviewReminder key={row.rowNumber} row={row} />}
           </ScoringPanel>
         </div>
-        {!sideBySide && <div
+        <div
           key={row.rowNumber}
           className="review-tabpanel review-element"
           id={tabPrefix + '-panel-' + detailTab}
           role="tabpanel"
           aria-labelledby={tabPrefix + '-tab-' + detailTab}
-          hidden={activeTab !== detailTab}
+          hidden={!sourceVisible}
           tabIndex={0}
         >
           {isQuestion ? <QuestionSelection row={row} /> : <ReviewSource row={row} />}
-        </div>}
+        </div>
         {navigation}
       </aside>
     </section>

@@ -1143,20 +1143,6 @@ pre {
 }
 
 /* Reference review */
-.content-pane.review-side-by-side {
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.65fr) var(--scoring-width);
-}
-
-.review-source-pane {
-  grid-area: 1 / 2 / -1;
-  min-width: 0;
-  border-inline-start: 1px solid var(--border);
-}
-
-.review-side-by-side > .scoring-pane {
-  grid-column: 3;
-}
-
 .review-reminder {
   display: grid;
   gap: 8px;
