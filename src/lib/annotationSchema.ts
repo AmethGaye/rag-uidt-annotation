@@ -1,10 +1,10 @@
 import type {
   AnnotationFieldSpec,
-  AnnotationValues,
   CriterionGuideline,
   WorkbookRow,
   WorkbookSchema,
   WorkbookSchemaId,
+  ReviewSection,
 } from '../types/annotation';
 
 export const ANNOTATION_FIELD_DEFAULTS: AnnotationFieldSpec[] = [
@@ -74,14 +74,46 @@ const COMMON_HEADERS = {
   questionId: 'Question',
 };
 
+const citationField: AnnotationFieldSpec = { key: 'citationExacte', header: 'Citation exacte', kind: 'choice', options: ['oui', 'non', 'NA'] };
+const supportField: AnnotationFieldSpec = { key: 'elementSoutenu', header: 'Élément soutenu par la citation', kind: 'choice', options: ['oui', 'partiel', 'non'] };
+const applicableField: AnnotationFieldSpec = { key: 'applicable', header: 'Applicable en 2026-2027', kind: 'choice', options: ['oui', 'non', 'NA'] };
+const behaviorField: AnnotationFieldSpec = { key: 'comportementCorrect', header: 'Comportement attendu correct', kind: 'choice', options: ['oui', 'non', 'NA'] };
+const remarkField: AnnotationFieldSpec = { key: 'remarque', header: 'Remarque', kind: 'text' };
+
 const REVIEW_FIELDS: AnnotationFieldSpec[] = [
-  { key: 'citationExacte', header: 'Citation exacte', kind: 'choice', options: ['oui', 'non', 'NA'] },
-  { key: 'elementSoutenu', header: 'Élément soutenu par la citation', kind: 'choice', options: ['oui', 'partiel', 'non'] },
-  { key: 'applicable', header: 'Applicable en 2026-2027', kind: 'choice', options: ['oui', 'non', 'NA'] },
+  citationField, supportField, applicableField,
   { key: 'typeCorrect', header: 'Critique ou secondaire correct', kind: 'choice', options: ['oui', 'non'] },
-  { key: 'comportementCorrect', header: 'Comportement attendu correct', kind: 'choice', options: ['oui', 'non', 'NA'] },
-  { key: 'remarque', header: 'Remarque', kind: 'text' },
+  behaviorField, remarkField,
 ];
+
+const SOURCE_HEADERS = {
+  ...COMMON_HEADERS,
+  code: 'Code',
+  element: 'Élément à vérifier',
+  elementType: "Type d'élément",
+  quote: 'Citation',
+  document: 'Document',
+  filePath: 'Fichier',
+  page: 'Page',
+  link: 'Lien',
+};
+const ELEMENT_HEADERS = { ...SOURCE_HEADERS, quoteFound: 'Citation retrouvée par le script' };
+const QUESTION_HEADERS = {
+  ...COMMON_HEADERS,
+  caseType: 'Type de cas',
+  selectionReasons: 'Motif de sélection',
+  anomaly: 'Anomalie signalée',
+};
+
+function reviewWarnings(row: WorkbookRow): string[] {
+  const needsReason = rowSchema(row).fields.some(({ key, kind }) =>
+    kind === 'choice' && (row.values[key] === 'non' || row.values[key] === 'partiel') && !getFieldLockReason(row, key));
+  if (!needsReason) return [];
+  if (row.schemaId === 'relecture' && row.volet === 'questions') {
+    return String(row.values.correction ?? '').trim() ? [] : ['Indiquez la correction attendue'];
+  }
+  return String(row.values.remarque ?? '').trim() ? [] : ['Écrivez la raison en une phrase dans Remarque'];
+}
 
 function exceedsExpectedCount(row: WorkbookRow): boolean {
   return row.schemaId === 'annotation' &&
@@ -130,46 +162,53 @@ export const WORKBOOK_SCHEMAS: Record<WorkbookSchemaId, WorkbookSchema> = {
     id: 'relecture',
     label: 'Relecture des références',
     layout: 'reference-review',
-    readOnlyHeaders: {
-      ...COMMON_HEADERS,
-      code: 'Code',
-      element: 'Élément à vérifier',
-      elementType: "Type d'élément",
-      quote: 'Citation',
-      document: 'Document',
-      filePath: 'Fichier',
-      page: 'Page',
-      link: 'Lien',
-    },
+    readOnlyHeaders: SOURCE_HEADERS,
     requiredHeaders: [COMMON_HEADERS.questionText, 'Élément à vérifier', 'Citation', 'Question'],
     fields: REVIEW_FIELDS,
-    lockReason: (row, key) => row.schemaId === 'relecture' && row.elementIndex > 1 && key === 'comportementCorrect'
+    lockReason: (row, key) => row.schemaId === 'relecture' && row.volet === 'legacy' && row.elementIndex > 1 && key === 'comportementCorrect'
       ? 'Jugé sur la première ligne de la question'
       : undefined,
-    warnings: (row) => {
-      const needsReason = REVIEW_FIELDS.some(({ key, kind }) =>
-        kind === 'choice' && !getFieldLockReason(row, key) &&
-        (row.values[key] === 'non' || row.values[key] === 'partiel'),
-      );
-      return needsReason && !String(row.values.remarque ?? '').trim()
-        ? ['Écrivez la raison en une phrase dans Remarque']
-        : [];
-    },
+    warnings: reviewWarnings,
   },
 };
 
-export function createEmptyAnnotationValues(schema: WorkbookSchema): AnnotationValues {
-  return Object.fromEntries(schema.fields.map(({ key }) => [key, null]));
+export const REVIEW_SECTIONS: Record<ReviewSection, WorkbookSchema> = {
+  elements: {
+    ...WORKBOOK_SCHEMAS.relecture,
+    volet: 'elements',
+    readOnlyHeaders: ELEMENT_HEADERS,
+    requiredHeaders: Object.values(ELEMENT_HEADERS),
+    fields: [supportField, applicableField, { ...citationField, options: ['oui', 'non'], optionalColumn: true }, remarkField],
+    lockReason: (row, key) => row.schemaId === 'relecture' && row.volet === 'elements' &&
+      key === 'citationExacte' && key in row.initialValues && row.quoteFound === 'oui' ? 'Vérifiée automatiquement' : undefined,
+  },
+  questions: {
+    ...WORKBOOK_SCHEMAS.relecture,
+    volet: 'questions',
+    readOnlyHeaders: QUESTION_HEADERS,
+    requiredHeaders: Object.values(QUESTION_HEADERS),
+    fields: [
+      { ...behaviorField, options: ['oui', 'non'] },
+      { key: 'statutsCorrects', header: 'Statuts critique ou secondaire corrects', kind: 'choice', options: ['oui', 'non'] },
+      { key: 'correction', header: 'Correction proposée', kind: 'text' },
+      remarkField,
+    ],
+    lockReason: () => undefined,
+  },
+};
+
+function rowSchema(row: WorkbookRow): WorkbookSchema {
+  return row.schemaId === 'relecture' && row.volet !== 'legacy'
+    ? REVIEW_SECTIONS[row.volet] : WORKBOOK_SCHEMAS[row.schemaId];
 }
 
 export function getFieldLockReason(row: WorkbookRow, key: string): string | undefined {
-  return WORKBOOK_SCHEMAS[row.schemaId].lockReason(row, key);
+  return rowSchema(row).lockReason(row, key);
 }
 
-export function clearRowValues(row: WorkbookRow): AnnotationValues {
-  const schema = WORKBOOK_SCHEMAS[row.schemaId];
-  return Object.fromEntries(schema.fields.map(({ key }) => [
-    key, schema.lockReason(row, key) ? row.values[key] ?? null : null,
+export function clearRowValues(row: WorkbookRow) {
+  return Object.fromEntries(Object.keys(row.initialValues).map((key) => [
+    key, getFieldLockReason(row, key) ? row.values[key] ?? null : null,
   ]));
 }
 
@@ -179,19 +218,24 @@ export function isValueFilled(value: string | number | null | undefined): boolea
 
 export type RowCompletionStatus = 'empty' | 'partial' | 'complete' | 'warning';
 
+function countedFields(row: WorkbookRow) {
+  const schema = rowSchema(row);
+  return schema.fields.filter(({ kind, key }) => kind !== 'text' && key in row.initialValues &&
+    (!schema.volet || !schema.lockReason(row, key)));
+}
+
 export function getRequiredFieldCount(row: WorkbookRow): number {
-  return WORKBOOK_SCHEMAS[row.schemaId].fields.filter(({ kind }) => kind !== 'text').length;
+  return countedFields(row).length;
 }
 
 export function getRowFilledCount(row: WorkbookRow): number {
-  return WORKBOOK_SCHEMAS[row.schemaId].fields.filter(({ key, kind }) =>
-    kind !== 'text' && (isValueFilled(row.values[key]) ||
-      (row.schemaId === 'relecture' && Boolean(getFieldLockReason(row, key)))),
+  return countedFields(row).filter(({ key }) => isValueFilled(row.values[key]) ||
+    (row.schemaId === 'relecture' && row.volet === 'legacy' && Boolean(getFieldLockReason(row, key))),
   ).length;
 }
 
 export function getRowWarnings(row: WorkbookRow): string[] {
-  return WORKBOOK_SCHEMAS[row.schemaId].warnings(row);
+  return rowSchema(row).warnings(row);
 }
 
 export function getRowCompletionStatus(row: WorkbookRow): RowCompletionStatus {
@@ -204,8 +248,8 @@ export function getRowCompletionStatus(row: WorkbookRow): RowCompletionStatus {
 }
 
 export function isRowDirty(row: WorkbookRow): boolean {
-  return WORKBOOK_SCHEMAS[row.schemaId].fields.some(
-    ({ key }) => row.values[key] !== row.initialValues[key],
+  return Object.keys(row.initialValues).some(
+    (key) => row.values[key] !== row.initialValues[key],
   );
 }
 
@@ -228,7 +272,7 @@ export function findCriterionDescription(
   if (!grouped) return undefined;
 
   const groupName = grouped.criterion.toLowerCase();
-  const labels = [...ANNOTATION_FIELD_DEFAULTS, ...REVIEW_FIELDS].map((spec) => spec.header).filter((label) =>
+  const labels = [...new Set([...ANNOTATION_FIELD_DEFAULTS, ...REVIEW_FIELDS, ...REVIEW_SECTIONS.questions.fields].map((spec) => spec.header))].filter((label) =>
     groupName.includes(label.toLowerCase()),
   );
   if (labels.length < 2) return grouped.description;

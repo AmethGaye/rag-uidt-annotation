@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
-import type { ReferenceReviewRow } from '../types/annotation';
+import type { ElementReviewRow, QuestionReviewRow, ReferenceReviewRow } from '../types/annotation';
 import { ExpectedElementsList } from './ExpectedElementsList';
 import { SafeMarkdown } from './SafeMarkdown';
 import { readLocal, writeLocal } from '../lib/workspaceDraft';
@@ -15,12 +15,7 @@ const BEHAVIORS = new Map([
   ['orienter', 'Orienter vers le bon service'],
 ]);
 
-const REVIEW_TABS = [
-  { id: 'notation', label: 'Grille de notation' },
-  { id: 'element', label: 'Élément à vérifier' },
-] as const;
-
-type ReviewTab = typeof REVIEW_TABS[number]['id'];
+type ReviewTab = 'notation' | 'element' | 'motif';
 
 interface ReferenceReviewPaneProps {
   draftKey: string;
@@ -30,9 +25,15 @@ interface ReferenceReviewPaneProps {
 }
 
 export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: ReferenceReviewPaneProps) {
+  const isQuestion = row.volet === 'questions';
+  const detailTab = isQuestion ? 'motif' : 'element';
+  const tabs = [
+    { id: 'notation', label: 'Grille de notation' },
+    { id: detailTab, label: isQuestion ? 'Pourquoi cette question' : 'Élément à vérifier' },
+  ] as const;
   const tabKey = draftKey + ':review-tab';
   const [activeTab, setActiveTab] = useState<ReviewTab>(() =>
-    readLocal(tabKey) === 'element' ? 'element' : 'notation',
+    readLocal(tabKey) === detailTab ? detailTab : 'notation',
   );
   const selectTab = (next: ReviewTab) => {
     setActiveTab(next);
@@ -48,13 +49,13 @@ export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: Refe
     switch (event.key) {
       case 'ArrowLeft':
       case 'ArrowRight':
-        next = tab === 'notation' ? 'element' : 'notation';
+        next = tab === 'notation' ? detailTab : 'notation';
         break;
       case 'Home':
         next = 'notation';
         break;
       case 'End':
-        next = 'element';
+        next = detailTab;
         break;
       default:
         return;
@@ -64,15 +65,23 @@ export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: Refe
     document.getElementById(tabPrefix + '-tab-' + next)?.focus();
   };
 
+  const expectedCard = (
+    <article className="panel-card panel-card-expected" aria-label="Éléments attendus">
+      <div className="panel-card-header"><h2 className="panel-card-label">Éléments attendus</h2></div>
+      <ExpectedElementsList content={row.expectedElements} />
+    </article>
+  );
   return (
     <section className="content-pane" aria-label="Contenu de la relecture">
       <div className="item-header-bar">
         <div className="item-header-meta">
           <span className="item-index">
-            {row.questionId ? 'Question ' + row.questionId + ' — élément ' : 'Élément '}
-            {row.elementIndex} sur {row.elementTotal}
+            {row.questionId && 'Question ' + row.questionId}
+            {!isQuestion && <>{row.questionId ? ' — élément ' : 'Élément '}{row.elementIndex}
+              {row.elementTotal !== null && ' sur ' + row.elementTotal}</>}
           </span>
-          {row.code && <span className="badge">{row.code}</span>}
+          {!isQuestion && row.code && <span className="badge">{row.code}</span>}
+          {isQuestion && row.caseType && <span className="badge">Type de cas : {row.caseType}</span>}
         </div>
       </div>
 
@@ -94,6 +103,7 @@ export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: Refe
       </div>
 
       <div className="reference-panels" key={`reference-${row.rowNumber}`}>
+        {isQuestion && expectedCard}
         <article className="panel-card" aria-label="Réponse de référence">
           <div className="panel-card-header"><h2 className="panel-card-label">Réponse de référence</h2></div>
           <SafeMarkdown content={row.referenceAnswer} />
@@ -105,10 +115,7 @@ export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: Refe
           )}
         </article>
 
-        <article className="panel-card panel-card-expected" aria-label="Éléments attendus">
-          <div className="panel-card-header"><h2 className="panel-card-label">Éléments attendus</h2></div>
-          <ExpectedElementsList content={row.expectedElements} />
-        </article>
+        {!isQuestion && expectedCard}
 
         {row.missingCorpusPart.trim() && (
           <article className="panel-card" aria-label="Partie absente du corpus">
@@ -119,7 +126,7 @@ export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: Refe
       </div>
       <aside className="scoring-pane" aria-label="Panneau de relecture">
         <div className="workspace-tabs review-tabs" role="tablist" aria-label="Outils de relecture">
-          {REVIEW_TABS.map(({ id, label }) => (
+          {tabs.map(({ id, label }) => (
             <button
               key={id}
               id={tabPrefix + '-tab-' + id}
@@ -149,13 +156,13 @@ export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: Refe
         <div
           key={row.rowNumber}
           className="review-tabpanel review-element"
-          id={tabPrefix + '-panel-element'}
+          id={tabPrefix + '-panel-' + detailTab}
           role="tabpanel"
-          aria-labelledby={tabPrefix + '-tab-element'}
-          hidden={activeTab !== 'element'}
+          aria-labelledby={tabPrefix + '-tab-' + detailTab}
+          hidden={activeTab !== detailTab}
           tabIndex={0}
         >
-          <ReviewSource row={row} />
+          {isQuestion ? <QuestionSelection row={row} /> : <ReviewSource row={row} />}
         </div>
         {navigation}
       </aside>
@@ -163,7 +170,20 @@ export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: Refe
   );
 }
 
-function ReviewSource({ row }: { row: ReferenceReviewRow }) {
+function QuestionSelection({ row }: { row: QuestionReviewRow }) {
+  const titleId = useId();
+  return (
+    <article className="panel-card" aria-labelledby={titleId}>
+      <div className="panel-card-header"><h2 id={titleId} className="panel-card-label">Pourquoi cette question</h2></div>
+      <dl className="review-source-details">
+        <div><dt>Motif de sélection</dt><dd>{row.selectionReasons.join(', ') || 'Non renseigné'}</dd></div>
+        {row.anomaly && <div className="review-anomaly"><dt>Anomalie signalée</dt><dd>{row.anomaly}</dd></div>}
+      </dl>
+    </article>
+  );
+}
+
+function ReviewSource({ row }: { row: ElementReviewRow }) {
   const [copyMessage, setCopyMessage] = useState('');
   const sourceTitleId = useId();
   const link = row.link.trim();
@@ -190,7 +210,11 @@ function ReviewSource({ row }: { row: ReferenceReviewRow }) {
       </div>
       <div className="review-source">
         <SafeMarkdown content={row.element} />
-        <h3 className="panel-card-label">Citation</h3>
+        <div className="panel-card-header citation-header">
+          <h3 className="panel-card-label">Citation</h3>
+          {row.volet === 'elements' && row.quoteFound === 'oui' && <span className="badge badge-success">Citation retrouvée</span>}
+          {row.volet === 'elements' && row.quoteFound === 'non' && <span className="badge badge-warning">Citation introuvable : à vérifier</span>}
+        </div>
         {row.quote.trim() ? <blockquote>« {row.quote.trim()} »</blockquote>
           : <p className="empty-text">Aucune citation renseignée.</p>}
         <dl className="review-source-details">

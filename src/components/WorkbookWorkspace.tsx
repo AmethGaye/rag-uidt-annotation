@@ -241,10 +241,11 @@ export function WorkbookWorkspace({
     if (workbook.schema.id === 'relecture') {
       const toComplete = rows.length - completeCount;
       const missingReasons = rows.filter((row) => getRowWarnings(row).length > 0).length;
+      const questions = workbook.schema.volet === 'questions';
       const summary = [
         'Récapitulatif de la relecture',
-        completeCount + ' sur ' + rows.length + ' éléments complets.',
-        toComplete + ' à compléter, dont ' + missingReasons + ' avec une remarque attendue.',
+        completeCount + ' sur ' + rows.length + (questions ? ' questions complètes.' : ' éléments complets.'),
+        toComplete + ' à compléter, dont ' + missingReasons + (questions ? ' avec une correction attendue.' : ' avec une remarque attendue.'),
         'Télécharger le classeur ?',
       ].join('\n');
       if (!window.confirm(summary)) return;
@@ -394,6 +395,9 @@ export function WorkbookWorkspace({
             <span className="badge badge-accent" title="Traitement local uniquement">
               <Lock size={11} /> Local
             </span>
+            {workbook.schema.volet && (
+              <span className="badge badge-accent">Volet : {workbook.schema.volet === 'questions' ? 'Questions' : 'Éléments'}</span>
+            )}
             {workbook.meta.campagne && (
               <span className="badge">Campagne : {workbook.meta.campagne}</span>
             )}
@@ -406,6 +410,15 @@ export function WorkbookWorkspace({
             {workbook.meta.calibration && (
               <span className="badge">Calibration {workbook.meta.calibration}</span>
             )}
+            {workbook.schema.id === 'relecture' && <>
+              {workbook.meta.graine && <span className="badge">Graine : {workbook.meta.graine}</span>}
+              {workbook.meta.nb_lignes && <span className="badge">Lignes : {workbook.meta.nb_lignes}</span>}
+              {workbook.meta.jeu_sha256 && (
+                <span className="badge" title={workbook.meta.jeu_sha256}>
+                  SHA-256 : <span className="meta-hash">{workbook.meta.jeu_sha256}</span>
+                </span>
+              )}
+            </>}
             {isDirty ? (
               <span className="badge badge-warning">Non exporté</span>
             ) : lastExportedAt ? (

@@ -9,6 +9,15 @@ import { readLocal, writeLocal } from '../lib/workspaceDraft';
 
 type FilterMode = 'all' | 'todo' | 'done';
 
+function matchesStatus(row: WorkbookRow, filter: FilterMode) {
+  if (filter === 'all') return true;
+  return (getRowCompletionStatus(row) === 'complete') === (filter === 'done');
+}
+
+function matchesReason(row: WorkbookRow, reason: string) {
+  return !reason || (row.schemaId === 'relecture' && row.volet === 'questions' && row.selectionReasons.includes(reason));
+}
+
 interface ResponseSidebarProps {
   draftKey: string;
   rows: WorkbookRow[];
@@ -31,34 +40,39 @@ export function ResponseSidebar({
     setFilter(next);
     writeLocal(filterKey, next);
   };
+  const reasonKey = draftKey + ':selection-reason';
+  const [reason, setReason] = useState(() => readLocal(reasonKey) ?? '');
+  const reasons = useMemo(() => [...new Set(rows.flatMap((row) =>
+    row.schemaId === 'relecture' && row.volet === 'questions' ? row.selectionReasons : [],
+  ))], [rows]);
+  const selectReason = (next: string) => {
+    setReason(next);
+    writeLocal(reasonKey, next);
+    const current = rows[selectedIndex];
+    if (current && matchesReason(current, next) && matchesStatus(current, filter)) return;
+    const first = rows.findIndex((row) => matchesReason(row, next) && matchesStatus(row, filter));
+    if (first >= 0) onSelect(first);
+  };
 
-  const counts = useMemo(() => {
-    let complete = 0;
-    for (const row of rows) {
-      if (getRowCompletionStatus(row) === 'complete') {
-        complete++;
-      }
-    }
-    return {
-      all: rows.length,
-      done: complete,
-      todo: rows.length - complete,
-    };
-  }, [rows]);
-
-  const visibleEntries = useMemo(() => {
-    return rows
-      .map((row, index) => ({ row, index }))
-      .filter(({ row }) => {
-        const status = getRowCompletionStatus(row);
-        if (filter === 'done') return status === 'complete';
-        if (filter === 'todo') return status !== 'complete';
-        return true;
-      });
-  }, [rows, filter]);
+  const scopedEntries = useMemo(() => rows.map((row, index) => ({ row, index }))
+    .filter(({ row }) => matchesReason(row, reason)), [rows, reason]);
+  const done = useMemo(() => scopedEntries.filter(({ row }) => matchesStatus(row, 'done')).length, [scopedEntries]);
+  const counts = { all: scopedEntries.length, done, todo: scopedEntries.length - done };
+  const visibleEntries = useMemo(() => scopedEntries.filter(({ row }) => matchesStatus(row, filter)), [scopedEntries, filter]);
+  const firstRow = rows[0];
+  const isQuestionReview = firstRow?.schemaId === 'relecture' && firstRow.volet === 'questions';
 
   return (
-    <aside className="sidebar" aria-label={rows[0]?.schemaId === 'relecture' ? "Liste des éléments" : "Liste des réponses"}>
+    <aside className="sidebar" aria-label={isQuestionReview ? 'Liste des questions' : firstRow?.schemaId === 'relecture' ? 'Liste des éléments' : 'Liste des réponses'}>
+      {isQuestionReview && (
+        <label className="reason-filter">
+          Motif de sélection
+          <select value={reason} onChange={(event) => selectReason(event.target.value)}>
+            <option value="">Tous les motifs</option>
+            {reasons.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+      )}
       <div className="sidebar-filters" role="tablist" aria-label="Filtrer les réponses">
         <button
           type="button"
@@ -122,7 +136,7 @@ export function ResponseSidebar({
                   </span>
                 </div>
                 <span className="sidebar-item-preview">
-                  {(row.schemaId === 'relecture' ? row.element : row.questionText) || 'Question sans texte'}
+                  {(row.schemaId === 'relecture' && row.volet !== 'questions' ? row.element : row.questionText) || 'Question sans texte'}
                 </span>
               </button>
             );

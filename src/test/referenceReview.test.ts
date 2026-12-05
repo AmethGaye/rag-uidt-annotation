@@ -21,7 +21,7 @@ describe('Classeur de relecture des références', () => {
     expect(loaded.guidelines.criteria).toHaveLength(1);
     expect(loaded.fieldSpecs.find(({ key }) => key === 'elementSoutenu')?.options).toEqual(['partiel', 'oui', 'non']);
     expect(loaded.fieldSpecs.find(({ key }) => key === 'remarque')?.kind).toBe('text');
-    expect(loaded.rows.map((row) => row.schemaId === 'relecture' && [row.questionId, row.elementIndex, row.elementTotal]))
+    expect(loaded.rows.map((row) => row.schemaId === 'relecture' && row.volet === 'legacy' && [row.questionId, row.elementIndex, row.elementTotal]))
       .toEqual([['T-001', 1, 2], ['T-001', 2, 2], ['T-002', 1, 2], ['T-002', 2, 2]]);
 
     const [first, second] = loaded.rows;

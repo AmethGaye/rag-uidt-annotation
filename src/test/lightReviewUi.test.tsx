@@ -1,0 +1,94 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../App';
+import * as fileIo from '../lib/fileIo';
+import { createLightReview } from './syntheticLightReview';
+
+async function openReview(bytes: ArrayBuffer) {
+  const view = render(<App />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Relecture des références' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /Choisir un fichier/ })).toBeEnabled());
+  fireEvent.drop(screen.getByRole('button', { name: /Déposer ou sélectionner/ }), {
+    dataTransfer: { files: [new File([bytes], 'atelier.xlsx')] },
+  });
+  await screen.findByText('atelier.xlsx');
+  return view;
+}
+
+function choose(field: string, value: string) {
+  fireEvent.click(within(screen.getByRole('group', { name: field })).getByRole('button', { name: value }));
+}
+
+describe('Parcours de relecture allégée', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([true, false])('adapte les cartes et le compteur du volet Éléments (auteur : %s)', async (author) => {
+    await openReview(await createLightReview('elements', { author }));
+    expect(screen.getByText('Volet : Éléments')).toBeVisible();
+    expect(screen.getByText('Graine : 0')).toBeVisible();
+    expect(screen.getByText('Lignes : 4')).toBeVisible();
+    expect(screen.getByTitle('ab'.repeat(32))).toBeVisible();
+    expect(screen.getByText('0 / 2 critères renseignés')).toBeVisible();
+    expect(screen.queryByText('Critique ou secondaire correct')).toBeNull();
+    expect(screen.queryByText('Comportement attendu correct')).toBeNull();
+    if (author) expect(screen.getByTitle('Vérifiée automatiquement')).toHaveTextContent('oui');
+    else expect(screen.queryByText('Citation exacte')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Élément à vérifier' }));
+    expect(screen.getByText('Citation retrouvée')).toHaveClass('badge-success');
+    fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
+    expect(screen.getByText('Question T-002 — élément 2', { exact: true })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
+    expect(screen.getByText('Citation introuvable : à vérifier')).toHaveClass('badge-warning');
+    fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
+    expect(screen.getByText('0 / ' + (author ? 3 : 2) + ' critères renseignés')).toBeVisible();
+    if (author) choose('Citation exacte', 'oui');
+    choose('Élément soutenu par la citation', 'partiel');
+    choose('Applicable en 2026-2027', 'NA');
+    expect(screen.getByText('Écrivez la raison en une phrase dans Remarque')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'À faire (4)' })).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Remarque' }), { target: { value: 'Une seule étape est citée.' } });
+    expect(screen.getByRole('tab', { name: 'Faites (1)' })).toBeVisible();
+  });
+
+  it('filtre les questions par motif, restaure le filtre et permet un export avec correction en attente', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const download = vi.spyOn(fileIo, 'downloadWorkbookBytes').mockImplementation(() => {});
+    const view = await openReview(await createLightReview('questions', { multipleReasons: true }));
+    expect(screen.getByText('Volet : Questions')).toBeVisible();
+    expect(screen.getByText('Type de cas : Atelier fictif')).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Élément à vérifier' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Pourquoi cette question' }));
+    const detail = screen.getByRole('article', { name: 'Pourquoi cette question' });
+    expect(detail).toHaveTextContent('signalée par le script, échantillon');
+    expect(detail).toHaveTextContent('Le guide mentionne deux salles.');
+    const filter = screen.getByRole('combobox', { name: 'Motif de sélection' });
+    const sidebar = screen.getByRole('complementary', { name: 'Liste des questions' });
+    fireEvent.change(filter, { target: { value: 'échantillon' } });
+    expect(within(sidebar).getAllByRole('button')).toHaveLength(2);
+    fireEvent.change(filter, { target: { value: 'petite catégorie' } });
+    expect(within(sidebar).getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByText('Question T-018')).toBeVisible();
+    expect(screen.queryByText('Anomalie signalée')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
+    choose('Comportement attendu correct', 'oui');
+    choose('Statuts critique ou secondaire corrects', 'non');
+    expect(screen.getByText('Indiquez la correction attendue')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Télécharger .xlsx' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('dont 1 avec une correction attendue'));
+    await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Uint8Array), 'atelier.xlsx'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Correction proposée' }), { target: { value: 'Classer le ticket comme secondaire.' } });
+    expect(screen.getByRole('tab', { name: 'Faites (1)' })).toBeVisible();
+    view.unmount();
+    render(<App />);
+    expect(await screen.findByRole('combobox', { name: 'Motif de sélection' })).toHaveValue('petite catégorie');
+    expect(screen.getByRole('textbox', { name: 'Correction proposée' })).toHaveValue('Classer le ticket comme secondaire.');
+  }, 15_000);
+});

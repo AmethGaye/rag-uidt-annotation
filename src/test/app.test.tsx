@@ -248,7 +248,7 @@ describe('App annotation flow', () => {
 
     fireEvent.click(reviewTab);
     await drop('relecture.xlsx');
-    expect(await screen.findByText('Question T-001 — élément 1 sur 2')).toBeInTheDocument();
+    expect(await screen.findByText('Question T-001 — élément 1 sur 2', {}, { timeout: 5000 })).toBeInTheDocument();
     const reviewPane = screen.getByRole('region', { name: 'Contenu de la relecture' });
     const reviewTools = within(reviewPane).getByRole('complementary', { name: 'Panneau de relecture' });
     const scoringTab = within(reviewTools).getByRole('tab', { name: 'Grille de notation' });

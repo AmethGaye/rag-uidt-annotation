@@ -79,7 +79,7 @@ export function FileDropScreen({
         </h1>
         <p className="welcome-subtitle">
           {isReview
-            ? <>Ouvrez le classeur <code>.xlsx</code> de relecture pour vérifier les éléments attendus et leurs citations, puis exportez le classeur complété.</>
+            ? <>Ouvrez votre classeur de relecture <code>.xlsx</code> pour vérifier les éléments et leurs citations ou contrôler les questions.</>
             : <>Ouvrez un classeur <code>.xlsx</code> produit par <code>uidt-rag annotations</code>, saisissez vos évaluations, puis exportez le classeur complété.</>}
         </p>
 

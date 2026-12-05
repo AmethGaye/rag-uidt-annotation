@@ -30,7 +30,8 @@ export async function workbookDraftKey(workbook: LoadedWorkbook): Promise<string
     for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619);
     fingerprint = bytes.length + '-' + (hash >>> 0).toString(16);
   }
-  return 'uidt-annotation-draft:' + workbook.schema.id + ':' + fingerprint;
+  const key = 'uidt-annotation-draft:' + workbook.schema.id + ':' + fingerprint;
+  return workbook.schema.volet ? key + ':' + encodeURIComponent(workbook.fileName) : key;
 }
 
 interface Draft {

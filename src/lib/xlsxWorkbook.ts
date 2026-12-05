@@ -1,9 +1,12 @@
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { createEmptyAnnotationValues, getFieldLockReason, WORKBOOK_SCHEMAS } from './annotationSchema';
+import { getFieldLockReason, REVIEW_SECTIONS, WORKBOOK_SCHEMAS } from './annotationSchema';
+import { parseExpectedElements } from './expectedElements';
 import { patchReviewWorksheet } from './reviewExport';
 import type {
   AnnotationFieldSpec,
+  AnnotationValues,
+  ElementReviewRow,
   WorkbookRow,
   CriterionGuideline,
   LoadedWorkbook,
@@ -161,7 +164,8 @@ function resolveFieldSpecs(
   headerMap: Map<string, number>,
   schema: WorkbookSchema,
 ): AnnotationFieldSpec[] {
-  return schema.fields.map((defaults) => {
+  const presentFields = schema.fields.filter((field) => !field.optionalColumn || headerMap.has(field.header));
+  return presentFields.map((defaults) => {
     if (defaults.kind === 'text') return { ...defaults };
     const colIdx = headerMap.get(defaults.header);
     if (!colIdx) return { ...defaults };
@@ -220,7 +224,7 @@ export async function loadAnnotationWorkbook(
 
   const missingHeaders = schema.requiredHeaders.filter((header) => !headerMap.has(header));
   if (schema.id === 'relecture') {
-    missingHeaders.push(...schema.fields.filter(({ header }) => !headerMap.has(header)).map(({ header }) => header));
+    missingHeaders.push(...schema.fields.filter(({ header, optionalColumn }) => !optionalColumn && !headerMap.has(header)).map(({ header }) => header));
   }
   if (missingHeaders.length > 0) {
     throw new Error(`Colonnes manquantes dans la feuille « Notation » (${schema.label}) : ${missingHeaders.join(', ')}.`);
@@ -262,7 +266,7 @@ export async function loadAnnotationWorkbook(
       continue;
     }
 
-    const initialValues = createEmptyAnnotationValues(schema);
+    const initialValues: AnnotationValues = Object.fromEntries(fieldSpecs.map(({ key }) => [key, null]));
     for (const { spec, column } of fieldsWithColumns) {
       const value = row.getCell(column).value;
       if (spec.kind === 'text') initialValues[spec.key] = cellValueToString(value) || null;
@@ -279,14 +283,25 @@ export async function loadAnnotationWorkbook(
         expectedElementsCount: parseIntegerCell(read('expectedElementsCount')),
         role: readText('role'),
       });
+    } else if (schema.volet === 'questions') {
+      rows.push({
+        ...data,
+        schemaId: 'relecture',
+        volet: 'questions',
+        caseType: readText('caseType'),
+        selectionReasons: [...new Set(readText('selectionReasons').split(/[,;+/|\r\n]/).map((reason) => reason.trim()).filter(Boolean))],
+        anomaly: readText('anomaly').trim(),
+      });
     } else {
       const link = read('link');
       rows.push({
         ...data,
         schemaId: 'relecture',
+        volet: schema.volet ?? 'legacy',
         code, element,
         elementType: readText('elementType'),
         quote: readText('quote'),
+        quoteFound: readText('quoteFound').trim().toLowerCase(),
         document: readText('document'),
         filePath: readText('filePath'),
         page: readText('page'),
@@ -298,11 +313,50 @@ export async function loadAnnotationWorkbook(
   }
 
   if (rows.length === 0) {
+    if (schema.volet === 'questions') throw new Error('La feuille « Notation » ne contient aucune question à vérifier.');
     throw new Error(schema.id === 'relecture'
       ? 'La feuille « Notation » ne contient aucun élément à vérifier.'
       : 'La feuille « Notation » ne contient aucune réponse à annoter.');
   }
 
+  if (schema.volet === 'elements') {
+    numberReviewedElements(rows);
+  } else if (schema.id === 'relecture' && !schema.volet) {
+    numberLegacyElements(rows);
+  }
+
+  return {
+    schema, fileName, rawBuffer, guidelines: parseConsignes(workbook), meta, fieldSpecs, rows,
+  };
+}
+
+function numberReviewedElements(rows: WorkbookRow[]) {
+  const groups = new Map<string, ElementReviewRow[]>();
+  for (const row of rows) {
+    if (row.schemaId !== 'relecture' || row.volet !== 'elements') continue;
+    const group = groups.get(row.questionId) ?? [];
+    group.push(row);
+    groups.set(row.questionId, group);
+  }
+  for (const group of groups.values()) {
+    let expectedTotal = 0;
+    const positions = new Set<number>();
+    group.forEach((row, index) => {
+      const expected = parseExpectedElements(row.expectedElements);
+      expectedTotal = Math.max(expectedTotal, expected.length);
+      const codeIndex = Number(row.code.trim().match(/-e(\d+)$/i)?.[1]);
+      const markedIndex = expected.findIndex((item) => item.selected);
+      const textIndex = markedIndex >= 0 ? markedIndex : expected.findIndex((item) => item.text === row.element.trim());
+      row.elementIndex = codeIndex > 0 ? codeIndex : (textIndex >= 0 ? textIndex : index) + 1;
+      positions.add(row.elementIndex);
+    });
+    const completeGroup = expectedTotal === group.length && positions.size === expectedTotal &&
+      group.every((row) => row.elementIndex <= expectedTotal);
+    for (const row of group) row.elementTotal = completeGroup ? expectedTotal : null;
+  }
+}
+
+function numberLegacyElements(rows: WorkbookRow[]) {
   let groupStart = 0;
   while (groupStart < rows.length) {
     const first = rows[groupStart];
@@ -311,23 +365,24 @@ export async function loadAnnotationWorkbook(
     while (first.questionId && rows[groupEnd]?.questionId === first.questionId) groupEnd++;
     for (let index = groupStart; index < groupEnd; index++) {
       const row = rows[index];
-      if (row?.schemaId === 'relecture') {
+      if (row?.schemaId === 'relecture' && row.volet === 'legacy') {
         row.elementIndex = index - groupStart + 1;
         row.elementTotal = groupEnd - groupStart;
       }
     }
     groupStart = groupEnd;
   }
-
-  return {
-    schema, fileName, rawBuffer, guidelines: parseConsignes(workbook), meta, fieldSpecs, rows,
-  };
 }
 
 function selectSchema(meta: WorkbookMeta, headers: Map<string, number>): WorkbookSchema {
   const pass = meta.passe?.toLowerCase();
   if (pass === '1' || pass === '2') return WORKBOOK_SCHEMAS.annotation;
-  if (pass === 'relecture') return WORKBOOK_SCHEMAS.relecture;
+  if (pass === 'relecture') {
+    const volet = meta.volet?.trim().toLowerCase();
+    if (!volet) return WORKBOOK_SCHEMAS.relecture;
+    if (volet === 'elements' || volet === 'questions') return REVIEW_SECTIONS[volet];
+    throw new Error(`Volet de relecture inconnu dans la feuille « meta » : ${meta.volet}.`);
+  }
 
   const matches = Object.values(WORKBOOK_SCHEMAS).filter((schema) =>
     schema.requiredHeaders.every((header) => headers.has(header)) &&

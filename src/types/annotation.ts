@@ -8,6 +8,7 @@ export interface AnnotationFieldSpec {
   kind: 'integer' | 'choice' | 'text';
   options?: string[];
   min?: number;
+  optionalColumn?: boolean;
 }
 
 interface BaseWorkbookRow {
@@ -33,24 +34,38 @@ export interface AnnotationRow extends BaseWorkbookRow {
   role: string;
 }
 
-export interface ReferenceReviewRow extends BaseWorkbookRow {
+export type ReviewSection = 'elements' | 'questions';
+
+export interface ElementReviewRow extends BaseWorkbookRow {
   schemaId: 'relecture';
+  volet: 'legacy' | 'elements';
   code: string;
   element: string;
   elementType: string;
   quote: string;
+  quoteFound: string;
   document: string;
   filePath: string;
   page: string;
   link: string;
   elementIndex: number;
-  elementTotal: number;
+  elementTotal: number | null;
 }
 
+export interface QuestionReviewRow extends BaseWorkbookRow {
+  schemaId: 'relecture';
+  volet: 'questions';
+  caseType: string;
+  selectionReasons: string[];
+  anomaly: string;
+}
+
+export type ReferenceReviewRow = ElementReviewRow | QuestionReviewRow;
 export type WorkbookRow = AnnotationRow | ReferenceReviewRow;
 
 export interface WorkbookSchema {
   id: WorkbookSchemaId;
+  volet?: ReviewSection;
   label: string;
   layout: 'comparison' | 'reference-review';
   readOnlyHeaders: Readonly<Record<string, string>>;
