@@ -14,17 +14,25 @@ const expected = ['Choisir une date', 'Réserver une place', 'Conserver le ticke
 const expectedText = expected.map((text, i) => '• [' + (i === 0 ? 'critique' : 'secondaire') + '] ' + text).join('\n');
 const commonQuestion = 'Comment participer à l’atelier fictif ?';
 
-type FixtureRow = (string | number | null)[];
+type FixtureRow = (string | number | Date | null)[];
 
 export async function createLightReview(
   volet: ReviewSection,
-  { author = true, extraMeta = true, multipleReasons = false } = {},
+  { author = true, extraMeta = true, multipleReasons = false, includeDocumentMetadata = true } = {},
 ): Promise<ArrayBuffer> {
   let headers: string[];
   let rows: FixtureRow[];
   let validations: Record<string, string[]>;
   if (volet === 'elements') {
-    headers = [...elementHeaders, 'Élément soutenu par la citation', 'Applicable en 2026-2027',
+    const metadataHeaders = ['Statut du document', 'Date de publication', "Période d'application", 'Année visée'];
+    const metadataRows: FixtureRow[] = [
+      ['en_vigueur', new Date('2026-09-05T00:00:00Z'), '2026-2027', '2027-2028'],
+      [null, '2026-10-04', null, null],
+      ['  ', null, '', '  '],
+      [null, '2024-09', 'depuis 2024-2025', 2026],
+    ];
+    headers = [...elementHeaders, ...(includeDocumentMetadata ? metadataHeaders : []),
+      'Élément soutenu par la citation', 'Applicable en 2026-2027',
       ...(author ? ['Citation exacte'] : []), 'Remarque'];
     validations = {
       'Élément soutenu par la citation': ['partiel', 'non', 'oui'],
@@ -39,8 +47,9 @@ export async function createLightReview(
         commonQuestion, 'Le ticket confirme la réservation.', expectedText, 'repondre',
         expected[position - 1]!, position === 1 ? 'critique' : 'secondaire',
         'La salle des inventions garde les tickets.', automatic ? 'oui' : 'non',
-        'Guide inventé', 'fictif/guide.pdf', 2, 'https://example.test/atelier', '', 'Contexte inventé.',
-        question + '-e' + position, question, null, null, ...(author ? [automatic ? 'oui' : null] : []), null,
+        index === 3 ? null : 'Guide inventé', 'fictif/guide.pdf', 2, 'https://example.test/atelier', '', 'Contexte inventé.',
+        question + '-e' + position, question, ...(includeDocumentMetadata ? metadataRows[index]! : []),
+        null, null, ...(author ? [automatic ? 'oui' : null] : []), null,
       ];
     });
   } else {

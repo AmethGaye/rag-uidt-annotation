@@ -181,11 +181,33 @@ function QuestionSelection({ row }: { row: QuestionReviewRow }) {
   );
 }
 
+function publicationLabel(value: string): string {
+  if (!value) return '';
+  const iso = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T[\d:.]+Z)?)?)?$/.exec(value);
+  if (!iso) return `publié le ${value}`;
+  const [, year, month, day] = iso;
+  const date = [day, month, year].filter(Boolean).join('/');
+  return day ? `publié le ${date}` : `publié en ${date}`;
+}
+
+function formatDocumentMetadata(row: ElementReviewRow): string {
+  if (row.volet !== 'elements') return '';
+  const period = row.applicationPeriod;
+  const academicYear = /^\d{4}(?:\s*[-–/]\s*\d{4})?$/.test(period);
+  return [
+    row.documentStatus.replaceAll('_', ' '),
+    publicationLabel(row.publicationDate),
+    period && (academicYear ? `s’applique en ${period}` : `période d’application : ${period}`),
+    row.targetYear && `année visée : ${row.targetYear}`,
+  ].filter(Boolean).join(' · ');
+}
+
 function ReviewSource({ row }: { row: ElementReviewRow }) {
   const [copyMessage, setCopyMessage] = useState('');
   const sourceTitleId = useId();
   const link = row.link.trim();
   const elementType = row.elementType.trim().toLowerCase();
+  const documentMetadata = formatDocumentMetadata(row);
 
   const copyPath = async () => {
     try {
@@ -210,7 +232,13 @@ function ReviewSource({ row }: { row: ElementReviewRow }) {
         <SafeMarkdown content={row.element} />
         <ReviewCitation row={row} />
         <dl className="review-source-details">
-          {row.document && <div><dt>Document</dt><dd>{row.document}</dd></div>}
+          {(row.document || documentMetadata) && (
+            <div>
+              <dt>Document</dt>
+              {row.document && <dd>{row.document}</dd>}
+              {documentMetadata && <dd className="document-metadata" title={documentMetadata}>{documentMetadata}</dd>}
+            </div>
+          )}
           {row.page && <div><dt>Page</dt><dd>{row.page}</dd></div>}
           {row.filePath && (
             <div>

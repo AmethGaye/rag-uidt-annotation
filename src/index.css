@@ -1240,6 +1240,7 @@ pre {
 
 .review-source-details {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   margin: var(--space-4) 0 0;
   overflow-wrap: anywhere;
@@ -1251,6 +1252,13 @@ pre {
 
 .review-source-details dd {
   margin: 4px 0 0;
+}
+
+.document-metadata {
+  font-size: var(--size-label);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow-x: auto;
 }
 
 .review-source-details a {

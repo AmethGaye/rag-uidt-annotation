@@ -45,6 +45,10 @@ export interface ElementReviewRow extends BaseWorkbookRow {
   quote: string;
   quoteFound: string;
   document: string;
+  documentStatus: string;
+  publicationDate: string;
+  applicationPeriod: string;
+  targetYear: string;
   filePath: string;
   page: string;
   link: string;

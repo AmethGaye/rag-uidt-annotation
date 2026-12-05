@@ -12,7 +12,7 @@ import { createLightReview } from './syntheticLightReview';
 
 describe('Feuilles de relecture allégées', () => {
   it.each([true, false])('lit les validations et compte les choix modifiables du volet éléments (auteur : %s)', async (author) => {
-    const buffer = await createLightReview('elements', { author, extraMeta: author });
+    const buffer = await createLightReview('elements', { author, extraMeta: author, includeDocumentMetadata: author });
     const loaded = await loadAnnotationWorkbook('exemple.xlsx', buffer);
     expect(loaded.schema.id).toBe('relecture');
     expect(loaded.schema.volet).toBe('elements');
@@ -26,6 +26,9 @@ describe('Feuilles de relecture allégées', () => {
       ['T-001', 1, 3], ['T-002', 2, null], ['T-001', 2, 3], ['T-001', 3, 3],
     ]);
     const found = loaded.rows[0]!;
+    expect(found).toMatchObject(author
+      ? { documentStatus: 'en_vigueur', publicationDate: '2026-09-05T00:00:00.000Z', applicationPeriod: '2026-2027', targetYear: '2027-2028' }
+      : { documentStatus: '', publicationDate: '', applicationPeriod: '', targetYear: '' });
     const missing = loaded.rows[2]!;
     expect(getRequiredFieldCount(found)).toBe(2);
     expect(getRowFilledCount(found)).toBe(0);

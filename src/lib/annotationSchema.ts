@@ -176,7 +176,13 @@ export const REVIEW_SECTIONS: Record<ReviewSection, WorkbookSchema> = {
   elements: {
     ...WORKBOOK_SCHEMAS.relecture,
     volet: 'elements',
-    readOnlyHeaders: ELEMENT_HEADERS,
+    readOnlyHeaders: {
+      ...ELEMENT_HEADERS,
+      documentStatus: 'Statut du document',
+      publicationDate: 'Date de publication',
+      applicationPeriod: "Période d'application",
+      targetYear: 'Année visée',
+    },
     requiredHeaders: Object.values(ELEMENT_HEADERS),
     fields: [supportField, applicableField, { ...citationField, options: ['oui', 'non'], optionalColumn: true }, remarkField],
     lockReason: (row, key) => row.schemaId === 'relecture' && row.volet === 'elements' &&

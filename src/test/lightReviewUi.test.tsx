@@ -126,6 +126,26 @@ describe('Parcours de relecture allégée', () => {
     expect(screen.getByRole('tab', { name: 'Faites (1)' })).toBeVisible();
   });
 
+  it('affiche sous Document les seules métadonnées renseignées pour l’élément courant', async () => {
+    await openReview(await createLightReview('elements'));
+    const fullLine = 'en vigueur · publié le 05/09/2026 · s’applique en 2026-2027 · année visée : 2027-2028';
+    const grid = screen.getByRole('tabpanel', { name: 'Grille de notation' });
+    expect(within(grid).queryByText(fullLine)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Élément à vérifier' }));
+    const card = () => within(screen.getByRole('article', { name: 'Élément à vérifier' }));
+    const next = () => fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
+    const metadata = card().getByText(fullLine);
+    expect(metadata.previousElementSibling).toBe(card().getByText('Guide inventé'));
+    expect(metadata.parentElement?.firstElementChild).toBe(card().getByText('Document'));
+    next();
+    expect(card().getByText('publié le 04/10/2026')).toBeVisible();
+    next();
+    expect(card().getByText('Guide inventé').nextElementSibling).toBeNull();
+    next();
+    expect(card().getByText('Document').nextElementSibling)
+      .toHaveTextContent('publié en 09/2024 · période d’application : depuis 2024-2025 · année visée : 2026');
+  });
+
   it('filtre les questions par motif, restaure le filtre et permet un export avec correction en attente', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const download = vi.spyOn(fileIo, 'downloadWorkbookBytes').mockImplementation(() => {});
