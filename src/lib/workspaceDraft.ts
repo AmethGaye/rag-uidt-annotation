@@ -9,11 +9,12 @@ export function readLocal(key: string): string | null {
   }
 }
 
-export function writeLocal(key: string, value: string): void {
+export function writeLocal(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    // La session reste utilisable si le stockage est bloqué ou plein.
+    return false;
   }
 }
 
@@ -35,18 +36,20 @@ export async function workbookDraftKey(workbook: LoadedWorkbook): Promise<string
 interface Draft {
   index: number;
   edits: Record<number, AnnotationValues>;
+  exportedEdits?: Record<number, AnnotationValues>;
+  lastExportedAt?: string | null;
 }
 
-export function restoreDraft(key: string, workbook: LoadedWorkbook): { index: number | null; rows: WorkbookRow[] } {
+export function restoreDraft(key: string, workbook: LoadedWorkbook) {
   const raw = readLocal(key);
-  if (!raw) return { index: null, rows: workbook.rows };
+  const original = { index: null, rows: workbook.rows, lastExportedAt: null };
+  if (!raw) return original;
 
   try {
     const draft = JSON.parse(raw) as Partial<Draft>;
-    const rows = workbook.rows.map((row) => {
-      const saved = draft.edits?.[row.rowNumber];
-      if (!saved) return row;
-      const values = { ...row.values };
+    const applyEdits = (row: WorkbookRow, saved: AnnotationValues | undefined) => {
+      if (!saved) return row.initialValues;
+      const values = { ...row.initialValues };
       for (const spec of workbook.fieldSpecs) {
         if (getFieldLockReason(row, spec.key)) continue;
         const value = saved[spec.key];
@@ -57,22 +60,45 @@ export function restoreDraft(key: string, workbook: LoadedWorkbook): { index: nu
           values[spec.key] = value;
         }
       }
-      return { ...row, values };
-    });
+      return values;
+    };
+    const rows = workbook.rows.map((row) => ({
+      ...row,
+      values: applyEdits(row, draft.edits?.[row.rowNumber]),
+      initialValues: applyEdits(row, draft.exportedEdits?.[row.rowNumber]),
+    }));
     const index = draft.index;
-    return { index: typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < rows.length ? index : null, rows };
+    return {
+      index: typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < rows.length ? index : null,
+      rows,
+      lastExportedAt: typeof draft.lastExportedAt === 'string' ? draft.lastExportedAt : null,
+    };
   } catch {
-    return { index: null, rows: workbook.rows };
+    return original;
   }
 }
 
-export function saveDraft(key: string, source: LoadedWorkbook, rows: WorkbookRow[], index: number): void {
-  const edits: Draft['edits'] = {};
-  rows.forEach((row, position) => {
-    const original = source.rows[position]?.initialValues;
-    if (!original) return;
-    const changed = Object.entries(row.values).filter(([field, value]) => value !== original[field]);
-    if (changed.length > 0) edits[row.rowNumber] = Object.fromEntries(changed);
-  });
-  writeLocal(key, JSON.stringify({ index, edits } satisfies Draft));
+export function saveDraft(
+  key: string,
+  source: LoadedWorkbook,
+  rows: WorkbookRow[],
+  index: number,
+  lastExportedAt: string | null,
+): boolean {
+  const collectEdits = (property: 'values' | 'initialValues'): Draft['edits'] => {
+    const edits: Draft['edits'] = {};
+    rows.forEach((row, position) => {
+      const original = source.rows[position]?.initialValues;
+      if (!original) return;
+      const changed = Object.entries(row[property]).filter(([field, value]) => value !== original[field]);
+      if (changed.length > 0) edits[row.rowNumber] = Object.fromEntries(changed);
+    });
+    return edits;
+  };
+  return writeLocal(key, JSON.stringify({
+    index,
+    edits: collectEdits('values'),
+    exportedEdits: collectEdits('initialValues'),
+    lastExportedAt,
+  } satisfies Draft));
 }

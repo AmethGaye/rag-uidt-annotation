@@ -3,6 +3,7 @@ import { Copy, ExternalLink } from 'lucide-react';
 import type { ReferenceReviewRow } from '../types/annotation';
 import { ExpectedElementsList } from './ExpectedElementsList';
 import { SafeMarkdown } from './SafeMarkdown';
+import { readLocal, writeLocal } from '../lib/workspaceDraft';
 
 const BEHAVIORS = new Map([
   ['repondre', 'Répondre'],
@@ -22,13 +23,21 @@ const REVIEW_TABS = [
 type ReviewTab = typeof REVIEW_TABS[number]['id'];
 
 interface ReferenceReviewPaneProps {
+  draftKey: string;
   row: ReferenceReviewRow;
   scoring: ReactNode;
   navigation: ReactNode;
 }
 
-export function ReferenceReviewPane({ row, scoring, navigation }: ReferenceReviewPaneProps) {
-  const [activeTab, setActiveTab] = useState<ReviewTab>('notation');
+export function ReferenceReviewPane({ draftKey, row, scoring, navigation }: ReferenceReviewPaneProps) {
+  const tabKey = draftKey + ':review-tab';
+  const [activeTab, setActiveTab] = useState<ReviewTab>(() =>
+    readLocal(tabKey) === 'element' ? 'element' : 'notation',
+  );
+  const selectTab = (next: ReviewTab) => {
+    setActiveTab(next);
+    writeLocal(tabKey, next);
+  };
   const questionTitleId = useId();
   const tabPrefix = useId();
   const behaviors = row.expectedBehavior.split(',').map((code) => code.trim()).filter(Boolean);
@@ -51,7 +60,7 @@ export function ReferenceReviewPane({ row, scoring, navigation }: ReferenceRevie
         return;
     }
     event.preventDefault();
-    setActiveTab(next);
+    selectTab(next);
     document.getElementById(tabPrefix + '-tab-' + next)?.focus();
   };
 
@@ -120,7 +129,7 @@ export function ReferenceReviewPane({ row, scoring, navigation }: ReferenceRevie
               aria-selected={activeTab === id}
               aria-controls={tabPrefix + '-panel-' + id}
               tabIndex={activeTab === id ? 0 : -1}
-              onClick={() => setActiveTab(id)}
+              onClick={() => selectTab(id)}
               onKeyDown={(event) => handleTabKey(event, id)}
             >
               {label}

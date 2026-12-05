@@ -88,6 +88,7 @@ export function FileDropScreen({
           role="button"
           tabIndex={0}
           aria-label="Déposer ou sélectionner un fichier .xlsx"
+          aria-disabled={isLoading}
           onClick={handleOpenClick}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -154,7 +155,7 @@ export function FileDropScreen({
             <strong>
               <Lock size={14} /> Aucune fuite réseau
             </strong>
-            <p>Aucun serveur, aucune API, aucun suivi. Le fichier reste uniquement en mémoire.</p>
+            <p>Le classeur et le brouillon restent dans ce navigateur pour reprendre après un rechargement.</p>
           </div>
           <div className="guarantee-item">
             <strong>

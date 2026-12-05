@@ -5,21 +5,32 @@ import {
   getRowFilledCount,
 } from '../lib/annotationSchema';
 import type { WorkbookRow } from '../types/annotation';
+import { readLocal, writeLocal } from '../lib/workspaceDraft';
 
 type FilterMode = 'all' | 'todo' | 'done';
 
 interface ResponseSidebarProps {
+  draftKey: string;
   rows: WorkbookRow[];
   selectedIndex: number;
   onSelect: (index: number) => void;
 }
 
 export function ResponseSidebar({
+  draftKey,
   rows,
   selectedIndex,
   onSelect,
 }: ResponseSidebarProps) {
-  const [filter, setFilter] = useState<FilterMode>('all');
+  const filterKey = draftKey + ':filter';
+  const [filter, setFilter] = useState<FilterMode>(() => {
+    const stored = readLocal(filterKey);
+    return stored === 'todo' || stored === 'done' ? stored : 'all';
+  });
+  const selectFilter = (next: FilterMode) => {
+    setFilter(next);
+    writeLocal(filterKey, next);
+  };
 
   const counts = useMemo(() => {
     let complete = 0;
@@ -54,7 +65,7 @@ export function ResponseSidebar({
           role="tab"
           aria-selected={filter === 'all'}
           className={`filter-tab ${filter === 'all' ? 'is-active' : ''}`}
-          onClick={() => setFilter('all')}
+          onClick={() => selectFilter('all')}
         >
           Toutes ({counts.all})
         </button>
@@ -63,7 +74,7 @@ export function ResponseSidebar({
           role="tab"
           aria-selected={filter === 'todo'}
           className={`filter-tab ${filter === 'todo' ? 'is-active' : ''}`}
-          onClick={() => setFilter('todo')}
+          onClick={() => selectFilter('todo')}
         >
           À faire ({counts.todo})
         </button>
@@ -72,7 +83,7 @@ export function ResponseSidebar({
           role="tab"
           aria-selected={filter === 'done'}
           className={`filter-tab ${filter === 'done' ? 'is-active' : ''}`}
-          onClick={() => setFilter('done')}
+          onClick={() => selectFilter('done')}
         >
           Faites ({counts.done})
         </button>

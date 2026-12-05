@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { SafeMarkdown } from '../components/SafeMarkdown';
 import { validateUploadedFile } from '../lib/annotationSchema';
 import { parseExpectedElements } from '../lib/expectedElements';
 import * as fileIo from '../lib/fileIo';
+import { loadAnnotationWorkbook } from '../lib/xlsxWorkbook';
 import { createSyntheticWorkbookBuffer } from './syntheticWorkbook';
 import { createSyntheticReviewWorkbookBuffer } from './syntheticReviewWorkbook';
 
@@ -54,7 +56,13 @@ describe('App annotation flow', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    vi.stubGlobal('indexedDB', new IDBFactory());
   });
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function waitForFilePicker() {
+    await waitFor(() => expect(screen.getByRole('button', { name: /Choisir un fichier/ })).toBeEnabled());
+  }
 
   it('toggles the color theme and remembers the choice after reopening the app', () => {
     const { unmount } = render(<App />);
@@ -80,6 +88,7 @@ describe('App annotation flow', () => {
 
   it('rejects a dropped .json file with a clear blind-annotation message', async () => {
     render(<App />);
+    await waitForFilePicker();
     const dropzone = screen.getByRole('button', {
       name: /Déposer ou sélectionner un fichier \.xlsx/i,
     });
@@ -103,6 +112,7 @@ describe('App annotation flow', () => {
       .mockImplementation(() => {});
 
     render(<App />);
+    await waitForFilePicker();
     const dropzone = screen.getByRole('button', {
       name: /Déposer ou sélectionner un fichier \.xlsx/i,
     });
@@ -208,18 +218,20 @@ describe('App annotation flow', () => {
     expect(exportedBytes.byteLength).toBeGreaterThan(0);
   });
 
-  it('propose l’onglet adapté et conserve des sessions indépendantes', async () => {
+  it('propose l’onglet adapté et restaure les deux sessions sans redéposer les fichiers', async () => {
     const annotationBuffer = await createSyntheticWorkbookBuffer();
     const reviewBuffer = await createSyntheticReviewWorkbookBuffer();
-    vi.spyOn(fileIo, 'readFileAsArrayBuffer').mockImplementation(async (file) =>
+    const readFile = vi.spyOn(fileIo, 'readFileAsArrayBuffer').mockImplementation(async (file) =>
       file.name === 'annotation.xlsx' ? annotationBuffer : reviewBuffer,
     );
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const download = vi.spyOn(fileIo, 'downloadWorkbookBytes').mockImplementation(() => {});
-    const drop = (name: string) => fireEvent.drop(
-      screen.getByRole('button', { name: /Déposer ou sélectionner/ }),
-      { dataTransfer: { files: [new File([], name)] } },
-    );
+    const drop = async (name: string) => {
+      await waitForFilePicker();
+      fireEvent.drop(screen.getByRole('button', { name: /Déposer ou sélectionner/ }), {
+        dataTransfer: { files: [new File([], name)] },
+      });
+    };
 
     const { unmount } = render(<App />);
     const annotationTab = screen.getByRole('tab', { name: 'Annotation des réponses' });
@@ -228,14 +240,14 @@ describe('App annotation flow', () => {
     expect(reviewTab).toHaveAttribute('aria-selected', 'true');
     expect(reviewTab).toHaveFocus();
 
-    drop('annotation.xlsx');
+    await drop('annotation.xlsx');
     expect(await screen.findByRole('status')).toHaveTextContent('correspond à l’onglet « Annotation des réponses »');
     fireEvent.click(screen.getByRole('button', { name: 'Ouvrir dans l’onglet Annotation des réponses' }));
     const justesse = await screen.findByRole('group', { name: 'Justesse' });
     fireEvent.click(within(justesse).getByRole('button', { name: '2' }));
 
     fireEvent.click(reviewTab);
-    drop('relecture.xlsx');
+    await drop('relecture.xlsx');
     expect(await screen.findByText('Question T-001 — élément 1 sur 2')).toBeInTheDocument();
     const reviewPane = screen.getByRole('region', { name: 'Contenu de la relecture' });
     const reviewTools = within(reviewPane).getByRole('complementary', { name: 'Panneau de relecture' });
@@ -264,6 +276,9 @@ describe('App annotation flow', () => {
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('dont 1 avec une remarque attendue'));
     await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Uint8Array), 'relecture.xlsx'));
     fireEvent.change(screen.getByRole('textbox', { name: 'Remarque' }), { target: { value: 'Motif fictif.' } });
+    const beforeUnload = new Event('beforeunload', { cancelable: true });
+    fireEvent(window, beforeUnload);
+    expect(beforeUnload.defaultPrevented).toBe(false);
     fireEvent.click(elementTab);
     fireEvent.click(within(navigation).getByRole('button', { name: 'Suivante' }));
     expect(screen.getByText('Question T-001 — élément 2 sur 2')).toBeInTheDocument();
@@ -277,13 +292,43 @@ describe('App annotation flow', () => {
     expect(within(screen.getByRole('group', { name: 'Justesse' })).getByRole('button', { name: '2' }))
       .toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(reviewTab);
+    fireEvent.click(elementTab);
+    fireEvent.click(screen.getByRole('tab', { name: /^À faire/ }));
+    const elapsedKey = Object.keys(localStorage).find((key) =>
+      key.startsWith('uidt-annotation-draft:relecture:') && key.endsWith(':elapsed'),
+    );
+    expect(elapsedKey).toBeDefined();
+    localStorage.setItem(elapsedKey!, '123');
     unmount();
 
-    render(<App />);
+    const restored = render(<App />);
     expect(screen.getByRole('tab', { name: 'Relecture des références' })).toHaveAttribute('aria-selected', 'true');
-    drop('relecture.xlsx');
     expect(await screen.findByText('Question T-001 — élément 2 sur 2')).toBeInTheDocument();
+    expect(screen.getByTitle('Temps de travail dans cet onglet')).toHaveTextContent('00:02:03');
+    expect(screen.getByRole('tab', { name: /^À faire/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Élément à vérifier' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
     fireEvent.click(screen.getByRole('button', { name: 'Précédente' }));
     expect(screen.getByRole('textbox', { name: 'Remarque' })).toHaveValue('Motif fictif.');
-  });
+    expect(screen.getByText('Non exporté')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Citation exacte' }).closest('.score-field')).toHaveTextContent('Initial');
+    fireEvent.click(screen.getByRole('button', { name: 'Télécharger .xlsx' }));
+    await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
+    const [exported, name] = download.mock.calls[1]!;
+    const exportedWorkbook = await loadAnnotationWorkbook(name, new Uint8Array(exported).buffer);
+    expect(exportedWorkbook.rows[0]?.values).toMatchObject({ citationExacte: 'non', remarque: 'Motif fictif.' });
+    expect(readFile).toHaveBeenCalledTimes(2);
+
+    const changeFile = screen.getByRole('button', { name: 'Changer de fichier' });
+    await waitFor(() => expect(changeFile).toBeEnabled());
+    fireEvent.click(changeFile);
+    await waitForFilePicker();
+    restored.unmount();
+    render(<App />);
+    await waitForFilePicker();
+    expect(screen.queryByText('relecture.xlsx')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Annotation des réponses' }));
+    const restoredJustesse = await screen.findByRole('group', { name: 'Justesse' });
+    expect(within(restoredJustesse).getByRole('button', { name: '2' })).toHaveAttribute('aria-pressed', 'true');
+  }, 10_000);
 });

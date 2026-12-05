@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, Clock3, Download, FileSpreadsheet, FolderOpen, Lock } from 'lucide-react';
 import { ConsignesModal } from './ConsignesModal';
 import { ContentComparisonPane } from './ContentComparisonPane';
@@ -18,6 +18,7 @@ import {
 import { downloadWorkbookBytes, readFileAsArrayBuffer } from '../lib/fileIo';
 import { exportAnnotationWorkbook, loadAnnotationWorkbook } from '../lib/xlsxWorkbook';
 import { readLocal, restoreDraft, saveDraft, workbookDraftKey, writeLocal } from '../lib/workspaceDraft';
+import { clearOpenWorkbook, readOpenWorkbook, saveOpenWorkbook } from '../lib/workspaceWorkbook';
 import type { FieldValue, LoadedWorkbook, WorkbookRow, WorkbookSchemaId } from '../types/annotation';
 
 export interface PreparedWorkbook {
@@ -45,11 +46,14 @@ export function WorkbookWorkspace({
   const [workbook, setWorkbook] = useState<LoadedWorkbook | null>(null);
   const [rows, setRows] = useState<WorkbookRow[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [isRestoring, setIsRestoring] = useState(Boolean(globalThis.indexedDB));
   const [isLoading, setIsLoading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showConsignes, setShowConsignes] = useState(false);
   const [lastExportedAt, setLastExportedAt] = useState<string | null>(null);
+  const [isRemembered, setIsRemembered] = useState(false);
+  const [draftStored, setDraftStored] = useState(false);
 
   const [draftKey, setDraftKey] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -63,14 +67,14 @@ export function WorkbookWorkspace({
   );
 
   useEffect(() => {
-    if (!isDirty) return;
+    if (!isDirty || (isRemembered && draftStored)) return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isDirty]);
+  }, [isDirty, isRemembered, draftStored]);
 
   useEffect(() => {
     if (!active || !workbook || showConsignes) return;
@@ -88,7 +92,7 @@ export function WorkbookWorkspace({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [active, workbook, showConsignes, rows.length]);
 
-  const acceptWorkbook = useCallback(({ workbook, draftKey }: PreparedWorkbook) => {
+  const acceptWorkbook = useCallback(({ workbook, draftKey }: PreparedWorkbook, remembered: boolean) => {
     const draft = restoreDraft(draftKey, workbook);
     const firstIncomplete = draft.rows.findIndex((row) => getRowCompletionStatus(row) !== 'complete');
     const storedElapsed = Number(readLocal(draftKey + ':elapsed'));
@@ -97,21 +101,65 @@ export function WorkbookWorkspace({
     setDraftKey(draftKey);
     setElapsed(Number.isSafeInteger(storedElapsed) && storedElapsed > 0 ? storedElapsed : 0);
     setSelectedIndex(draft.index ?? Math.max(firstIncomplete, 0));
-    setLastExportedAt(null);
+    setLastExportedAt(draft.lastExportedAt);
+    setIsRemembered(remembered);
     setErrorMessage(null);
     setMismatched(null);
     setShowConsignes(false);
   }, []);
 
   useEffect(() => {
-    if (!incoming || isLoading || isExporting) return;
-    acceptWorkbook(incoming);
-    onTransferHandled();
-  }, [incoming, isLoading, isExporting, acceptWorkbook, onTransferHandled]);
+    if (!globalThis.indexedDB) return;
+    let cancelled = false;
+    const restore = async () => {
+      try {
+        const stored = await readOpenWorkbook(schemaId);
+        if (!stored || cancelled) return;
+        const workbook = await loadAnnotationWorkbook(stored.fileName, stored.rawBuffer);
+        if (cancelled) return;
+        if (workbook.schema.id !== schemaId) throw new Error('Classeur enregistré dans un autre onglet.');
+        acceptWorkbook({ workbook, draftKey: stored.draftKey }, true);
+      } catch {
+        if (!cancelled) {
+          setErrorMessage('Impossible de restaurer le classeur enregistré. Rouvrez votre fichier pour retrouver le brouillon local.');
+        }
+      } finally {
+        if (!cancelled) setIsRestoring(false);
+      }
+    };
+    void restore();
+    return () => { cancelled = true; };
+  }, [acceptWorkbook, schemaId]);
+
+  const openPreparedWorkbook = useCallback(async (prepared: PreparedWorkbook) => {
+    const { workbook, draftKey } = prepared;
+    try {
+      await saveOpenWorkbook(schemaId, { fileName: workbook.fileName, rawBuffer: workbook.rawBuffer, draftKey });
+    } catch {
+      if (isRemembered) {
+        setErrorMessage('Le stockage local est indisponible. Le classeur déjà ouvert dans cet onglet est conservé.');
+      } else {
+        acceptWorkbook(prepared, false);
+      }
+      return;
+    }
+    acceptWorkbook(prepared, true);
+  }, [acceptWorkbook, isRemembered, schemaId]);
 
   useEffect(() => {
-    if (draftKey && workbook) saveDraft(draftKey, workbook, rows, selectedIndex);
-  }, [draftKey, workbook, rows, selectedIndex]);
+    if (!incoming || isRestoring || isLoading || isExporting) return;
+    setIsLoading(true);
+    void openPreparedWorkbook(incoming).finally(() => {
+      onTransferHandled();
+      setIsLoading(false);
+    });
+  }, [incoming, isRestoring, isLoading, isExporting, openPreparedWorkbook, onTransferHandled]);
+
+  useLayoutEffect(() => {
+    if (draftKey && workbook) {
+      setDraftStored(saveDraft(draftKey, workbook, rows, selectedIndex, lastExportedAt));
+    }
+  }, [draftKey, workbook, rows, selectedIndex, lastExportedAt]);
 
   useEffect(() => {
     if (draftKey) writeLocal(draftKey + ':elapsed', String(elapsed));
@@ -133,6 +181,7 @@ export function WorkbookWorkspace({
   }, [active, draftKey]);
 
   const handleFileSelected = useCallback(async (file: File) => {
+    if (isRestoring || isLoading) return;
     setErrorMessage(null);
     setMismatched(null);
     const validationError = validateUploadedFile(file);
@@ -146,14 +195,14 @@ export function WorkbookWorkspace({
       const buffer = await readFileAsArrayBuffer(file);
       const workbook = await loadAnnotationWorkbook(file.name, buffer);
       const prepared = { workbook, draftKey: await workbookDraftKey(workbook) };
-      if (workbook.schema.id === schemaId) acceptWorkbook(prepared);
+      if (workbook.schema.id === schemaId) await openPreparedWorkbook(prepared);
       else setMismatched(prepared);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Impossible de lire ce classeur Excel.');
     } finally {
       setIsLoading(false);
     }
-  }, [acceptWorkbook, schemaId]);
+  }, [isLoading, isRestoring, openPreparedWorkbook, schemaId]);
 
   const handleChangeValue = useCallback(
     (key: string, value: FieldValue) => {
@@ -203,15 +252,14 @@ export function WorkbookWorkspace({
     setIsExporting(true);
     setErrorMessage(null);
     try {
-      const bytes = await exportAnnotationWorkbook(workbook, rows);
+      // Le classeur conservé dans le navigateur reste la base de chaque export.
+      const rowsForExport = rows.map((row, index) => ({
+        ...row,
+        initialValues: workbook.rows[index]?.initialValues ?? row.initialValues,
+      }));
+      const bytes = await exportAnnotationWorkbook(workbook, rowsForExport);
       downloadWorkbookBytes(bytes, workbook.fileName);
 
-      const exportedBuffer = bytes.buffer.slice(
-        bytes.byteOffset,
-        bytes.byteOffset + bytes.byteLength,
-      ) as ArrayBuffer;
-
-      setWorkbook({ ...workbook, rawBuffer: exportedBuffer });
       setRows((current) => current.map((row, index) => ({
         ...row,
         initialValues: { ...(rows[index]?.values ?? row.initialValues) },
@@ -233,14 +281,26 @@ export function WorkbookWorkspace({
     }
   }, [workbook, rows, isExporting, completeCount]);
 
-  const handleCloseWorkbook = useCallback(() => {
+  const handleCloseWorkbook = useCallback(async () => {
+    if (isLoading || isExporting) return;
     if (
       isDirty &&
       !window.confirm(
-        'Vous avez des notes non exportées. Voulez-vous vraiment fermer ce classeur sans télécharger le .xlsx ?',
+        draftStored
+          ? 'Fermer le classeur ? Vous retrouverez vos notes non exportées en rouvrant le même fichier.'
+          : 'Vous avez des notes non exportées. Voulez-vous vraiment fermer ce classeur sans télécharger le .xlsx ?',
       )
     ) {
       return;
+    }
+    setIsLoading(true);
+    try {
+      if (isRemembered && draftKey) await clearOpenWorkbook(schemaId, draftKey);
+    } catch {
+      setErrorMessage('Impossible de retirer ce classeur de la sauvegarde locale. Réessayez de le fermer.');
+      return;
+    } finally {
+      setIsLoading(false);
     }
     setWorkbook(null);
     setDraftKey(null);
@@ -248,7 +308,9 @@ export function WorkbookWorkspace({
     setSelectedIndex(0);
     setErrorMessage(null);
     setLastExportedAt(null);
-  }, [isDirty]);
+    setIsRemembered(false);
+    setDraftStored(false);
+  }, [draftKey, draftStored, isDirty, isExporting, isLoading, isRemembered, schemaId]);
 
   const nextIncompleteIndex = useMemo(() => {
     if (rows.length === 0) return -1;
@@ -262,12 +324,12 @@ export function WorkbookWorkspace({
     return -1;
   }, [rows, selectedIndex]);
 
-  if (!workbook) {
+  if (!workbook || !draftKey) {
     return (
       <FileDropScreen
         onFileSelected={(file) => void handleFileSelected(file)}
         errorMessage={errorMessage}
-        isLoading={isLoading}
+        isLoading={isLoading || isRestoring}
         themeButton={themeButton}
         schemaId={schemaId}
         mismatch={mismatched?.workbook.schema ?? null}
@@ -379,8 +441,8 @@ export function WorkbookWorkspace({
           <button
             type="button"
             className="btn btn-sm"
-            disabled={isExporting}
-            onClick={handleCloseWorkbook}
+            disabled={isLoading || isExporting}
+            onClick={() => void handleCloseWorkbook()}
           >
             <FolderOpen size={14} /> Changer de fichier
           </button>
@@ -388,7 +450,7 @@ export function WorkbookWorkspace({
           <button
             type="button"
             className="btn btn-success btn-sm"
-            disabled={isExporting}
+            disabled={isLoading || isExporting}
             onClick={() => void handleExport()}
           >
             <Download size={14} />
@@ -408,15 +470,29 @@ export function WorkbookWorkspace({
         </div>
       )}
 
+      {(!isRemembered || !draftStored) && (
+        <div className="alert alert-warning" role="status" style={{ margin: '10px 18px 0' }}>
+          La sauvegarde locale est indisponible. Téléchargez le classeur avant de quitter cette page.
+        </div>
+      )}
+
       <main className="workspace-body" data-layout={workbook.schema.layout}>
         <ResponseSidebar
+          key={`sidebar-${draftKey}`}
+          draftKey={draftKey}
           rows={rows}
           selectedIndex={selectedIndex}
           onSelect={setSelectedIndex}
         />
 
         {currentRow.schemaId === 'relecture' ? (
-          <ReferenceReviewPane row={currentRow} scoring={scoring} navigation={navigation} />
+          <ReferenceReviewPane
+            key={`review-${draftKey}`}
+            draftKey={draftKey}
+            row={currentRow}
+            scoring={scoring}
+            navigation={navigation}
+          />
         ) : (
           <ContentComparisonPane row={currentRow} index={selectedIndex} total={rows.length}>
             <aside className="scoring-pane" aria-label="Grille de notation">
