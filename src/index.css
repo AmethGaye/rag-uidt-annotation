@@ -1143,6 +1143,48 @@ pre {
 }
 
 /* Reference review */
+.content-pane.review-side-by-side {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.65fr) var(--scoring-width);
+}
+
+.review-source-pane {
+  grid-area: 1 / 2 / -1;
+  min-width: 0;
+  border-inline-start: 1px solid var(--border);
+}
+
+.review-side-by-side > .scoring-pane {
+  grid-column: 3;
+}
+
+.review-reminder {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--size-label);
+  background: var(--bg-surface);
+}
+
+.excerpt-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+.review-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin: 2px 0 0;
+  line-height: 1.5;
+}
+
 .review-tabs {
   flex-shrink: 0;
   flex-wrap: nowrap;

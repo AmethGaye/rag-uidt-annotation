@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import { ReviewReminder } from '../components/ReviewReminder';
 import * as fileIo from '../lib/fileIo';
 import { createLightReview } from './syntheticLightReview';
 
@@ -30,6 +31,61 @@ describe('Parcours de relecture allégée', () => {
     vi.unstubAllGlobals();
   });
 
+  it('déplie puis replie indépendamment les deux extraits en lecture seule', () => {
+    const row = { element: 'Un élément sur plusieurs lignes.', quote: 'Une longue citation du guide.' };
+    // jsdom ne calcule pas les dimensions des paragraphes.
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(280);
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(120);
+    render(<><style>{'.review-excerpt { line-height: 20px; }'}</style><ReviewReminder row={row} /></>);
+    const element = screen.getByText(row.element);
+    const quote = screen.getByText(row.quote);
+    expect(element.style.webkitLineClamp).toBe('2');
+    expect(quote.style.webkitLineClamp).toBe('3');
+    const expandElement = screen.getByRole('button', { name: 'Déplier — Élément à vérifier' });
+    const expandQuote = screen.getByRole('button', { name: 'Déplier — Citation' });
+    fireEvent.click(expandQuote);
+    expect(quote.style.webkitLineClamp).toBe('unset');
+    expect(expandQuote).toHaveAttribute('aria-expanded', 'true');
+    expect(element.style.webkitLineClamp).toBe('2');
+    fireEvent.click(expandElement);
+    fireEvent.click(expandQuote);
+    expect(element.style.webkitLineClamp).toBe('unset');
+    expect(quote.style.webkitLineClamp).toBe('3');
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('affiche le rappel uniquement quand la grille et la source sont en onglets', async () => {
+    let wide = false;
+    const width = new EventTarget();
+    vi.stubGlobal('matchMedia', (media: string) => {
+      const target = media === '(min-width: 1440px)' ? width : new EventTarget();
+      return Object.assign(target, { matches: target === width && wide });
+    });
+    const resize = (value: boolean) => act(() => {
+      wide = value;
+      width.dispatchEvent(new Event('change'));
+    });
+    await openReview(await createLightReview('elements'));
+    const reminder = () => screen.queryByRole('region', { name: 'Rappel de l’élément et de la citation' });
+    expect(reminder()).toHaveTextContent('Choisir une date');
+    expect(reminder()).toHaveTextContent('La salle des inventions garde les tickets.');
+    expect(within(screen.getByRole('tabpanel', { name: 'Grille de notation' })).getByRole('region')).toBe(reminder());
+    choose('Élément soutenu par la citation', 'oui');
+    fireEvent.click(screen.getByRole('tab', { name: 'Élément à vérifier' }));
+    resize(true);
+    expect(reminder()).toBeNull();
+    expect(screen.queryByRole('tablist', { name: 'Outils de relecture' })).toBeNull();
+    expect(screen.getByRole('complementary', { name: 'Source de l’élément' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Grille de notation' })).toBeVisible();
+    expect(within(screen.getByRole('group', { name: 'Élément soutenu par la citation' })).getByRole('button', { name: 'oui' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    resize(false);
+    expect(screen.getByRole('tab', { name: 'Élément à vérifier' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
+    expect(reminder()).toHaveTextContent('Réserver une place');
+  });
+
   it.each([true, false])('adapte les cartes et le compteur du volet Éléments (auteur : %s)', async (author) => {
     await openReview(await createLightReview('elements', { author }));
     expect(screen.getByText('Volet : Éléments')).toBeVisible();
@@ -42,13 +98,15 @@ describe('Parcours de relecture allégée', () => {
     if (author) expect(screen.getByTitle('Vérifiée automatiquement')).toHaveTextContent('oui');
     else expect(screen.queryByText('Citation exacte')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Élément à vérifier' }));
-    expect(screen.getByText('Citation retrouvée')).toHaveClass('badge-success');
+    const found = screen.getByText('Texte retrouvé dans le document');
+    expect(found.className).toBe('badge');
+    expect(found).toHaveAttribute('title', "Présence vérifiée par le script ; le soutien de l'élément reste à juger");
     fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
     const title = screen.getByRole('heading', { name: 'Question' });
     expect(title.nextElementSibling).toBe(screen.getByText('T-002-e2'));
     expect(screen.queryByText('Question T-002 — élément 2')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
-    expect(screen.getByText('Citation introuvable : à vérifier')).toHaveClass('badge-warning');
+    expect(screen.getByText('Texte introuvable : à vérifier')).toHaveClass('badge-warning');
     fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
     expect(screen.getByText('0 / ' + (author ? 3 : 2) + ' critères renseignés')).toBeVisible();
     if (author) choose('Citation exacte', 'oui');
@@ -65,6 +123,7 @@ describe('Parcours de relecture allégée', () => {
     const download = vi.spyOn(fileIo, 'downloadWorkbookBytes').mockImplementation(() => {});
     const view = await openReview(await createLightReview('questions', { multipleReasons: true }));
     expect(screen.getByText('Volet : Questions')).toBeVisible();
+    expect(screen.queryByRole('region', { name: /Rappel de l’élément/ })).toBeNull();
     expect(screen.getByText('Type de cas : Atelier fictif')).toBeVisible();
     expect(screen.queryByRole('tab', { name: 'Élément à vérifier' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Pourquoi cette question' }));

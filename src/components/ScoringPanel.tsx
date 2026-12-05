@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Eraser,
@@ -20,12 +20,14 @@ import type {
   CriterionGuideline,
 } from '../types/annotation';
 
-interface ScoringPanelProps {
+export interface ScoringPanelProps {
   row: WorkbookRow;
   fieldSpecs: AnnotationFieldSpec[];
   criteria: CriterionGuideline[];
   onChangeValue: (key: string, value: string | number | null) => void;
   onClearRow: () => void;
+  showTitle?: boolean;
+  children?: ReactNode;
 }
 
 export function ScoringPanel({
@@ -34,6 +36,8 @@ export function ScoringPanel({
   criteria,
   onChangeValue,
   onClearRow,
+  showTitle = row.schemaId === 'annotation',
+  children,
 }: ScoringPanelProps) {
   const [openHelpKeys, setOpenHelpKeys] = useState<Record<string, boolean>>({});
 
@@ -51,7 +55,7 @@ export function ScoringPanel({
     <>
       <div className="scoring-header">
         <div>
-          {row.schemaId === 'annotation' && <h2 className="scoring-header-title">Grille de notation</h2>}
+          {showTitle && <h2 className="scoring-header-title">Grille de notation</h2>}
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             {filledCount} / {total} critères renseignés
           </span>
@@ -68,6 +72,7 @@ export function ScoringPanel({
       </div>
 
       <div className="scoring-scroll">
+        {children}
         {warnings.length > 0 && (
           <div className="alert alert-warning" style={{ marginTop: 0 }} role="status">
             <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />

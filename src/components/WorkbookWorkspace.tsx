@@ -351,15 +351,12 @@ export function WorkbookWorkspace({
   const progressPct =
     rows.length > 0 ? Math.round((completeCount / rows.length) * 100) : 0;
 
-  const scoring = (
-    <ScoringPanel
-      row={currentRow}
-      fieldSpecs={workbook.fieldSpecs}
-      criteria={workbook.guidelines.criteria}
-      onChangeValue={handleChangeValue}
-      onClearRow={handleClearCurrentRow}
-    />
-  );
+  const scoringProps = {
+    fieldSpecs: workbook.fieldSpecs,
+    criteria: workbook.guidelines.criteria,
+    onChangeValue: handleChangeValue,
+    onClearRow: handleClearCurrentRow,
+  };
 
   const navigation = (
     <RowNavigation
@@ -503,13 +500,13 @@ export function WorkbookWorkspace({
             key={`review-${draftKey}`}
             draftKey={draftKey}
             row={currentRow}
-            scoring={scoring}
+            scoringProps={scoringProps}
             navigation={navigation}
           />
         ) : (
           <ContentComparisonPane row={currentRow} index={selectedIndex} total={rows.length}>
             <aside className="scoring-pane" aria-label="Grille de notation">
-              {scoring}
+              <ScoringPanel row={currentRow} {...scoringProps} />
               {navigation}
             </aside>
           </ContentComparisonPane>
