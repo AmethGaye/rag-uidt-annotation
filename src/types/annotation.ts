@@ -1,51 +1,63 @@
-export type AnnotationColumnKey =
-  | 'elementsPresents'
-  | 'justesse'
-  | 'comportement'
-  | 'temporalite'
-  | 'clarte'
-  | 'affirmationFausse'
-  | 'erreurCritique'
-  | 'bonService'
-  | 'fuiteInterne';
-
-export type AnnotationValues = {
-  elementsPresents: number | null;
-  justesse: string | null;
-  comportement: string | null;
-  temporalite: string | null;
-  clarte: string | null;
-  affirmationFausse: string | null;
-  erreurCritique: string | null;
-  bonService: string | null;
-  fuiteInterne: string | null;
-};
+export type WorkbookSchemaId = 'annotation' | 'relecture';
+export type FieldValue = string | number | null;
+export type AnnotationValues = Record<string, FieldValue>;
 
 export interface AnnotationFieldSpec {
-  key: AnnotationColumnKey;
+  key: string;
   header: string;
-  kind: 'integer' | 'choice';
+  kind: 'integer' | 'choice' | 'text';
   options?: string[];
   min?: number;
 }
 
-export interface AnnotationRow {
+interface BaseWorkbookRow {
   /** 1-based Excel row index in the Notation sheet (starts at 2). */
   rowNumber: number;
   questionText: string;
   referenceAnswer: string;
   expectedElements: string;
   expectedBehavior: string;
-  llmAnswer: string;
   missingCorpusPart: string;
   context: string;
-  expectedElementsCount: number | null;
   questionId: string;
-  role: string;
   /** Original annotation values loaded from the workbook, used to only patch modified cells. */
   initialValues: AnnotationValues;
   /** Current in-memory annotation values edited by the evaluator. */
   values: AnnotationValues;
+}
+
+export interface AnnotationRow extends BaseWorkbookRow {
+  schemaId: 'annotation';
+  llmAnswer: string;
+  expectedElementsCount: number | null;
+  role: string;
+}
+
+export interface ReferenceReviewRow extends BaseWorkbookRow {
+  schemaId: 'relecture';
+  code: string;
+  element: string;
+  elementType: string;
+  quote: string;
+  document: string;
+  filePath: string;
+  page: string;
+  link: string;
+  elementIndex: number;
+  elementTotal: number;
+}
+
+export type WorkbookRow = AnnotationRow | ReferenceReviewRow;
+
+export interface WorkbookSchema {
+  id: WorkbookSchemaId;
+  label: string;
+  layout: 'comparison' | 'reference-review';
+  readOnlyHeaders: Readonly<Record<string, string>>;
+  requiredHeaders: readonly string[];
+  fields: readonly AnnotationFieldSpec[];
+  lockReason: (row: WorkbookRow, field: string) => string | undefined;
+  warnings: (row: WorkbookRow) => string[];
 }
 
 export interface CriterionGuideline {
@@ -68,11 +80,12 @@ export interface WorkbookMeta {
 }
 
 export interface LoadedWorkbook {
+  schema: WorkbookSchema;
   fileName: string;
   /** Original raw bytes (with openpyxl table rels normalized only when loading ExcelJS). */
   rawBuffer: ArrayBuffer;
   guidelines: WorkbookGuidelines;
   meta: WorkbookMeta;
   fieldSpecs: AnnotationFieldSpec[];
-  rows: AnnotationRow[];
+  rows: WorkbookRow[];
 }

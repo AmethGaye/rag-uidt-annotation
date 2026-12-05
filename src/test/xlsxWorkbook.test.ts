@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
+import { clearRowValues, getFieldLockReason, getRowCompletionStatus, getRowWarnings } from '../lib/annotationSchema';
 import {
   exportAnnotationWorkbook,
   loadAnnotationWorkbook,
@@ -15,17 +16,29 @@ describe('xlsxWorkbook reader and exporter', () => {
     expect(loaded.fileName).toBe('fictif_passe1_T.xlsx');
     expect(loaded.meta.campagne).toBe('test-fictif-2026');
     expect(loaded.meta.passe).toBe('1');
+    expect(loaded.schema.id).toBe('annotation');
     expect(loaded.meta.evaluateur).toBe('T');
     expect(loaded.guidelines.title).toBe('Passe fictive :');
     expect(loaded.guidelines.criteria.length).toBe(7);
 
     expect(loaded.rows).toHaveLength(2);
-    expect(loaded.rows[0]?.questionId).toBe('QF01');
-    expect(loaded.rows[0]?.role).toBe('membre');
-    expect(loaded.rows[0]?.expectedElementsCount).toBe(2);
+    const firstRow = loaded.rows[0];
+    if (firstRow?.schemaId !== 'annotation') throw new Error('Format annotation attendu');
+    expect(firstRow.questionId).toBe('QF01');
+    expect(firstRow.role).toBe('membre');
+    expect(firstRow.expectedElementsCount).toBe(2);
     expect(loaded.rows[0]?.values.fuiteInterne).toBe('NA');
     expect(loaded.rows[0]?.values.justesse).toBeNull();
     expect(loaded.rows[1]?.values.fuiteInterne).toBeNull();
+    expect(getFieldLockReason(firstRow, 'fuiteInterne')).toBeDefined();
+    expect(clearRowValues(firstRow).fuiteInterne).toBe('NA');
+
+    const inconsistent = {
+      ...firstRow,
+      values: { ...firstRow.values, elementsPresents: 3, erreurCritique: 'oui', affirmationFausse: 'non' },
+    };
+    expect(getRowWarnings(inconsistent)).toHaveLength(2);
+    expect(getRowCompletionStatus(inconsistent)).toBe('warning');
 
     const justesseSpec = loaded.fieldSpecs.find((s) => s.key === 'justesse');
     expect(justesseSpec?.options).toEqual(['0', '1', '2', '3', 'NA']);

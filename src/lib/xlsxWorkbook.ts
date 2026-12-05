@@ -1,19 +1,15 @@
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import {
-  ALL_ANNOTATION_KEYS,
-  ANNOTATION_FIELD_DEFAULTS,
-  createEmptyAnnotationValues,
-} from './annotationSchema';
+import { createEmptyAnnotationValues, getFieldLockReason, WORKBOOK_SCHEMAS } from './annotationSchema';
+import { patchReviewWorksheet } from './reviewExport';
 import type {
-  AnnotationColumnKey,
   AnnotationFieldSpec,
-  AnnotationRow,
-  AnnotationValues,
+  WorkbookRow,
   CriterionGuideline,
   LoadedWorkbook,
   WorkbookGuidelines,
   WorkbookMeta,
+  WorkbookSchema,
 } from '../types/annotation';
 
 /**
@@ -97,10 +93,6 @@ function parseChoiceCell(value: ExcelJS.CellValue): string | null {
   return str.length > 0 ? str : null;
 }
 
-function cloneValues(values: AnnotationValues): AnnotationValues {
-  return { ...values };
-}
-
 function buildHeaderMap(sheet: ExcelJS.Worksheet): Map<string, number> {
   const headerRow = sheet.getRow(1);
   const map = new Map<string, number>();
@@ -144,7 +136,8 @@ function parseConsignes(workbook: ExcelJS.Workbook): WorkbookGuidelines {
     }
   }
 
-  return { title, intro, criteria };
+  // A header-first Consignes table has no separate title or introduction.
+  return headerRowIdx === 1 ? { title: '', intro: '', criteria } : { title, intro, criteria };
 }
 
 function parseMeta(workbook: ExcelJS.Workbook): WorkbookMeta {
@@ -166,13 +159,15 @@ function parseMeta(workbook: ExcelJS.Workbook): WorkbookMeta {
 function resolveFieldSpecs(
   sheet: ExcelJS.Worksheet,
   headerMap: Map<string, number>,
+  schema: WorkbookSchema,
 ): AnnotationFieldSpec[] {
-  return ANNOTATION_FIELD_DEFAULTS.map((defaults) => {
+  return schema.fields.map((defaults) => {
+    if (defaults.kind === 'text') return { ...defaults };
     const colIdx = headerMap.get(defaults.header);
     if (!colIdx) return { ...defaults };
 
     let dv: ExcelJS.DataValidation | undefined;
-    for (let r = 2; r <= Math.min(sheet.rowCount, 5); r++) {
+    for (let r = 2; r <= sheet.rowCount; r++) {
       const candidate = sheet.getRow(r).getCell(colIdx).dataValidation;
       if (candidate && candidate.type) {
         dv = candidate;
@@ -220,116 +215,136 @@ export async function loadAnnotationWorkbook(
   }
 
   const headerMap = buildHeaderMap(notationSheet);
-  if (
-    !headerMap.has('Texte de la question') ||
-    !headerMap.has('Réponse à noter (venant du LLM)')
-  ) {
-    throw new Error(
-      'Colonnes attendues introuvables dans la feuille « Notation » (« Texte de la question », « Réponse à noter (venant du LLM) »).',
-    );
-  }
-
-  const hasAnyAnnotationCol = ANNOTATION_FIELD_DEFAULTS.some((spec) =>
-    headerMap.has(spec.header),
-  );
-  if (!hasAnyAnnotationCol) {
-    throw new Error(
-      'Aucune colonne de notation reconnue dans la feuille « Notation ».',
-    );
-  }
-
-  const guidelines = parseConsignes(workbook);
   const meta = parseMeta(workbook);
-  const fieldSpecs = resolveFieldSpecs(notationSheet, headerMap);
-  const specByKey = new Map<AnnotationColumnKey, AnnotationFieldSpec>(
-    fieldSpecs.map((spec) => [spec.key, spec]),
-  );
+  const schema = selectSchema(meta, headerMap);
 
-  const getCol = (header: string): number | undefined => headerMap.get(header);
-  const colQuestionText = getCol('Texte de la question');
-  const colRefAnswer = getCol('Réponse de référence');
-  const colExpectedElements = getCol('Éléments attendus');
-  const colExpectedBehavior = getCol('Comportement attendu');
-  const colLlmAnswer = getCol('Réponse à noter (venant du LLM)');
-  const colMissingCorpus = getCol('Partie absente du corpus');
-  const colContext = getCol('Contexte');
-  const colExpectedCount = getCol("Nombre d'éléments attendus");
-  const colQuestionId = getCol('Question');
-  const colRole = getCol('Rôle');
+  const missingHeaders = schema.requiredHeaders.filter((header) => !headerMap.has(header));
+  if (schema.id === 'relecture') {
+    missingHeaders.push(...schema.fields.filter(({ header }) => !headerMap.has(header)).map(({ header }) => header));
+  }
+  if (missingHeaders.length > 0) {
+    throw new Error(`Colonnes manquantes dans la feuille « Notation » (${schema.label}) : ${missingHeaders.join(', ')}.`);
+  }
+  if (!schema.fields.some(({ header }) => headerMap.has(header))) {
+    throw new Error('Aucune colonne de notation reconnue dans la feuille « Notation ».');
+  }
 
-  const rows: AnnotationRow[] = [];
+  const fieldSpecs = resolveFieldSpecs(notationSheet, headerMap, schema);
+  const fieldsWithColumns = fieldSpecs.flatMap((spec) => {
+    const column = headerMap.get(spec.header);
+    return column ? [{ spec, column }] : [];
+  });
+  const rows: WorkbookRow[] = [];
 
-  for (let r = 2; r <= notationSheet.rowCount; r++) {
-    const row = notationSheet.getRow(r);
-    const readStr = (col: number | undefined): string =>
-      col ? cellValueToString(row.getCell(col).value) : '';
+  for (let rowNumber = 2; rowNumber <= notationSheet.rowCount; rowNumber++) {
+    const row = notationSheet.getRow(rowNumber);
+    const read = (key: string): ExcelJS.CellValue => {
+      const header = schema.readOnlyHeaders[key];
+      const col = header ? headerMap.get(header) : undefined;
+      return col ? row.getCell(col).value : null;
+    };
+    const readText = (key: string) => cellValueToString(read(key));
 
-    const questionText = readStr(colQuestionText);
-    const llmAnswer = readStr(colLlmAnswer);
-    const referenceAnswer = readStr(colRefAnswer);
-    const questionId = readStr(colQuestionId);
-
-    // Skip empty trailing rows if any
-    if (!questionText.trim() && !llmAnswer.trim() && !referenceAnswer.trim() && !questionId.trim()) {
+    const common = {
+      rowNumber,
+      questionText: readText('questionText'),
+      referenceAnswer: readText('referenceAnswer'),
+      questionId: readText('questionId').trim(),
+      expectedElements: readText('expectedElements'),
+      expectedBehavior: readText('expectedBehavior'),
+      missingCorpusPart: readText('missingCorpusPart'),
+      context: readText('context'),
+    };
+    const llmAnswer = readText('llmAnswer');
+    const element = readText('element');
+    const code = readText('code');
+    if (![common.questionText, common.referenceAnswer, common.questionId, llmAnswer, element, code].some((text) => text.trim())) {
       continue;
     }
 
-    const initialValues = createEmptyAnnotationValues();
-
-    for (const key of ALL_ANNOTATION_KEYS) {
-      const spec = specByKey.get(key);
-      if (!spec) continue;
-      const colIdx = headerMap.get(spec.header);
-      if (!colIdx) continue;
-      const rawCellVal = row.getCell(colIdx).value;
-
-      if (spec.kind === 'integer') {
-        initialValues.elementsPresents = parseIntegerCell(rawCellVal);
-      } else {
-        initialValues[key] = parseChoiceCell(rawCellVal) as never;
-      }
+    const initialValues = createEmptyAnnotationValues(schema);
+    for (const { spec, column } of fieldsWithColumns) {
+      const value = row.getCell(column).value;
+      if (spec.kind === 'text') initialValues[spec.key] = cellValueToString(value) || null;
+      else if (spec.kind === 'integer') initialValues[spec.key] = parseIntegerCell(value);
+      else initialValues[spec.key] = parseChoiceCell(value);
     }
 
-    rows.push({
-      rowNumber: r,
-      questionText,
-      referenceAnswer,
-      expectedElements: readStr(colExpectedElements),
-      expectedBehavior: readStr(colExpectedBehavior),
-      llmAnswer,
-      missingCorpusPart: readStr(colMissingCorpus),
-      context: readStr(colContext),
-      expectedElementsCount: colExpectedCount
-        ? parseIntegerCell(row.getCell(colExpectedCount).value)
-        : null,
-      questionId,
-      role: readStr(colRole),
-      initialValues: cloneValues(initialValues),
-      values: cloneValues(initialValues),
-    });
+    const data = { ...common, initialValues, values: { ...initialValues } };
+    if (schema.id === 'annotation') {
+      rows.push({
+        ...data,
+        schemaId: 'annotation',
+        llmAnswer,
+        expectedElementsCount: parseIntegerCell(read('expectedElementsCount')),
+        role: readText('role'),
+      });
+    } else {
+      const link = read('link');
+      rows.push({
+        ...data,
+        schemaId: 'relecture',
+        code, element,
+        elementType: readText('elementType'),
+        quote: readText('quote'),
+        document: readText('document'),
+        filePath: readText('filePath'),
+        page: readText('page'),
+        link: link && typeof link === 'object' && 'hyperlink' in link ? link.hyperlink : cellValueToString(link),
+        elementIndex: 1,
+        elementTotal: 1,
+      });
+    }
   }
 
   if (rows.length === 0) {
-    throw new Error('La feuille « Notation » ne contient aucune réponse à annoter.');
+    throw new Error(schema.id === 'relecture'
+      ? 'La feuille « Notation » ne contient aucun élément à vérifier.'
+      : 'La feuille « Notation » ne contient aucune réponse à annoter.');
+  }
+
+  let groupStart = 0;
+  while (groupStart < rows.length) {
+    const first = rows[groupStart];
+    if (first?.schemaId !== 'relecture') break;
+    let groupEnd = groupStart + 1;
+    while (first.questionId && rows[groupEnd]?.questionId === first.questionId) groupEnd++;
+    for (let index = groupStart; index < groupEnd; index++) {
+      const row = rows[index];
+      if (row?.schemaId === 'relecture') {
+        row.elementIndex = index - groupStart + 1;
+        row.elementTotal = groupEnd - groupStart;
+      }
+    }
+    groupStart = groupEnd;
   }
 
   return {
-    fileName,
-    rawBuffer,
-    guidelines,
-    meta,
-    fieldSpecs,
-    rows,
+    schema, fileName, rawBuffer, guidelines: parseConsignes(workbook), meta, fieldSpecs, rows,
   };
+}
+
+function selectSchema(meta: WorkbookMeta, headers: Map<string, number>): WorkbookSchema {
+  const pass = meta.passe?.toLowerCase();
+  if (pass === '1' || pass === '2') return WORKBOOK_SCHEMAS.annotation;
+  if (pass === 'relecture') return WORKBOOK_SCHEMAS.relecture;
+
+  const matches = Object.values(WORKBOOK_SCHEMAS).filter((schema) =>
+    schema.requiredHeaders.every((header) => headers.has(header)) &&
+    schema.fields.some(({ header }) => headers.has(header)),
+  );
+  if (matches.length === 1 && matches[0]) return matches[0];
+  throw new Error('Type de classeur indéterminé. La feuille « Notation » doit contenir les colonnes d’annotation des réponses ou de relecture des références.');
 }
 
 function toExcelCellValue(
   value: string | number | null,
-  kind: 'integer' | 'choice',
+  kind: AnnotationFieldSpec['kind'],
 ): ExcelJS.CellValue {
   if (value === null || value === undefined || value === '') {
     return null;
   }
+  if (kind === 'text') return String(value);
   if (kind === 'integer') {
     const num = Math.trunc(Number(value));
     return Number.isFinite(num) ? num : null;
@@ -349,7 +364,7 @@ function toExcelCellValue(
  */
 export async function exportAnnotationWorkbook(
   loaded: LoadedWorkbook,
-  rows: AnnotationRow[],
+  rows: WorkbookRow[],
 ): Promise<Uint8Array> {
   const normalizedBuffer = await normalizeOpenpyxlTables(loaded.rawBuffer);
   const workbook = new ExcelJS.Workbook();
@@ -360,32 +375,26 @@ export async function exportAnnotationWorkbook(
     throw new Error('Feuille « Notation » introuvable lors de l’export.');
   }
 
-  const metaSheet = workbook.getWorksheet('meta');
-  if (metaSheet) {
-    metaSheet.state = 'hidden';
+  const headerMap = buildHeaderMap(notationSheet);
+  const edits = rows.flatMap((row) => loaded.fieldSpecs.flatMap((spec) => {
+    const column = headerMap.get(spec.header);
+    const value = row.values[spec.key];
+    if (!column || value === row.initialValues[spec.key]) return [];
+    if (loaded.schema.id === 'relecture' && getFieldLockReason(row, spec.key)) return [];
+    return [{ row: row.rowNumber, column, value: value ?? null, kind: spec.kind }];
+  }));
+
+  if (loaded.schema.id === 'relecture') {
+    return patchReviewWorksheet(loaded.rawBuffer, edits.map(({ row, column, value }) => ({
+      row, column, text: value === null || value === '' ? null : String(value),
+    })));
   }
 
-  const headerMap = buildHeaderMap(notationSheet);
-  const specByKey = new Map<AnnotationColumnKey, AnnotationFieldSpec>(
-    loaded.fieldSpecs.map((spec) => [spec.key, spec]),
-  );
-
-  for (const rowData of rows) {
-    const excelRow = notationSheet.getRow(rowData.rowNumber);
-    for (const key of ALL_ANNOTATION_KEYS) {
-      const nextVal = rowData.values[key];
-      const prevVal = rowData.initialValues[key];
-      if (nextVal === prevVal) {
-        continue;
-      }
-      const spec = specByKey.get(key);
-      if (!spec) continue;
-      const colIdx = headerMap.get(spec.header);
-      if (!colIdx) continue;
-
-      const cell = excelRow.getCell(colIdx);
-      cell.value = toExcelCellValue(nextVal, spec.kind);
-    }
+  // Keep the original annotation exporter and its numeric choice representation.
+  const metaSheet = workbook.getWorksheet('meta');
+  if (metaSheet) metaSheet.state = 'hidden';
+  for (const { row, column, value, kind } of edits) {
+    notationSheet.getRow(row).getCell(column).value = toExcelCellValue(value, kind);
   }
 
   const outputBuffer = await workbook.xlsx.writeBuffer();

@@ -19,7 +19,11 @@ export function ExpectedElementsList({ content }: ExpectedElementsListProps) {
         const levelClass = item.level ? `is-${item.level}` : 'is-neutral';
 
         return (
-          <li key={idx} className={`expected-item ${levelClass}`}>
+          <li
+            key={idx}
+            className={`expected-item ${levelClass}${item.selected ? ' is-current-element' : ''}`}
+            aria-current={item.selected}
+          >
             <span className="expected-item-dot" aria-hidden="true" />
             <div className="expected-item-text">
               <SafeMarkdown content={item.text} />

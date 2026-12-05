@@ -1,9 +1,10 @@
 import type {
-  AnnotationColumnKey,
   AnnotationFieldSpec,
-  AnnotationRow,
   AnnotationValues,
   CriterionGuideline,
+  WorkbookRow,
+  WorkbookSchema,
+  WorkbookSchemaId,
 } from '../types/annotation';
 
 export const ANNOTATION_FIELD_DEFAULTS: AnnotationFieldSpec[] = [
@@ -63,30 +64,113 @@ export const ANNOTATION_FIELD_DEFAULTS: AnnotationFieldSpec[] = [
   },
 ];
 
-export const HEADER_TO_KEY: Record<string, AnnotationColumnKey> = Object.fromEntries(
-  ANNOTATION_FIELD_DEFAULTS.map((spec) => [spec.header, spec.key]),
-) as Record<string, AnnotationColumnKey>;
+const COMMON_HEADERS = {
+  questionText: 'Texte de la question',
+  referenceAnswer: 'Réponse de référence',
+  expectedElements: 'Éléments attendus',
+  expectedBehavior: 'Comportement attendu',
+  missingCorpusPart: 'Partie absente du corpus',
+  context: 'Contexte',
+  questionId: 'Question',
+};
 
-export const KEY_TO_HEADER: Record<AnnotationColumnKey, string> = Object.fromEntries(
-  ANNOTATION_FIELD_DEFAULTS.map((spec) => [spec.key, spec.header]),
-) as Record<AnnotationColumnKey, string>;
+const REVIEW_FIELDS: AnnotationFieldSpec[] = [
+  { key: 'citationExacte', header: 'Citation exacte', kind: 'choice', options: ['oui', 'non', 'NA'] },
+  { key: 'elementSoutenu', header: 'Élément soutenu par la citation', kind: 'choice', options: ['oui', 'partiel', 'non'] },
+  { key: 'applicable', header: 'Applicable en 2026-2027', kind: 'choice', options: ['oui', 'non', 'NA'] },
+  { key: 'typeCorrect', header: 'Critique ou secondaire correct', kind: 'choice', options: ['oui', 'non'] },
+  { key: 'comportementCorrect', header: 'Comportement attendu correct', kind: 'choice', options: ['oui', 'non', 'NA'] },
+  { key: 'remarque', header: 'Remarque', kind: 'text' },
+];
 
-export const ALL_ANNOTATION_KEYS: AnnotationColumnKey[] = ANNOTATION_FIELD_DEFAULTS.map(
-  (spec) => spec.key,
-);
+function exceedsExpectedCount(row: WorkbookRow): boolean {
+  return row.schemaId === 'annotation' &&
+    typeof row.values.elementsPresents === 'number' &&
+    row.expectedElementsCount !== null &&
+    row.values.elementsPresents > row.expectedElementsCount;
+}
 
-export function createEmptyAnnotationValues(): AnnotationValues {
-  return {
-    elementsPresents: null,
-    justesse: null,
-    comportement: null,
-    temporalite: null,
-    clarte: null,
-    affirmationFausse: null,
-    erreurCritique: null,
-    bonService: null,
-    fuiteInterne: null,
-  };
+function annotationWarnings(row: WorkbookRow): string[] {
+  const warnings: string[] = [];
+  if (row.schemaId !== 'annotation') return warnings;
+  if (exceedsExpectedCount(row)) {
+    warnings.push(
+      `Le nombre d'éléments présents (${row.values.elementsPresents}) dépasse le nombre d'éléments attendus (${row.expectedElementsCount}).`,
+    );
+  }
+  if (row.values.erreurCritique === 'oui' && row.values.affirmationFausse === 'non') {
+    warnings.push(
+      'Cohérence à vérifier : « Erreur critique » vaut « oui » alors que « Au moins une affirmation fausse » vaut « non ».',
+    );
+  }
+  return warnings;
+}
+
+export const WORKBOOK_SCHEMAS: Record<WorkbookSchemaId, WorkbookSchema> = {
+  annotation: {
+    id: 'annotation',
+    label: 'Annotation des réponses',
+    layout: 'comparison',
+    readOnlyHeaders: {
+      ...COMMON_HEADERS,
+      llmAnswer: 'Réponse à noter (venant du LLM)',
+      expectedElementsCount: "Nombre d'éléments attendus",
+      role: 'Rôle',
+    },
+    requiredHeaders: [COMMON_HEADERS.questionText, 'Réponse à noter (venant du LLM)'],
+    fields: ANNOTATION_FIELD_DEFAULTS,
+    lockReason: (row, key) => row.schemaId === 'annotation' &&
+      key === 'fuiteInterne' && row.initialValues[key] === 'NA' &&
+      row.role.trim().toLowerCase() !== 'visiteur'
+      ? 'Valeur NA préremplie dans le classeur'
+      : undefined,
+    warnings: annotationWarnings,
+  },
+  relecture: {
+    id: 'relecture',
+    label: 'Relecture des références',
+    layout: 'reference-review',
+    readOnlyHeaders: {
+      ...COMMON_HEADERS,
+      code: 'Code',
+      element: 'Élément à vérifier',
+      elementType: "Type d'élément",
+      quote: 'Citation',
+      document: 'Document',
+      filePath: 'Fichier',
+      page: 'Page',
+      link: 'Lien',
+    },
+    requiredHeaders: [COMMON_HEADERS.questionText, 'Élément à vérifier', 'Citation', 'Question'],
+    fields: REVIEW_FIELDS,
+    lockReason: (row, key) => row.schemaId === 'relecture' && row.elementIndex > 1 && key === 'comportementCorrect'
+      ? 'Jugé sur la première ligne de la question'
+      : undefined,
+    warnings: (row) => {
+      const needsReason = REVIEW_FIELDS.some(({ key, kind }) =>
+        kind === 'choice' && !getFieldLockReason(row, key) &&
+        (row.values[key] === 'non' || row.values[key] === 'partiel'),
+      );
+      return needsReason && !String(row.values.remarque ?? '').trim()
+        ? ['Écrivez la raison en une phrase dans Remarque']
+        : [];
+    },
+  },
+};
+
+export function createEmptyAnnotationValues(schema: WorkbookSchema): AnnotationValues {
+  return Object.fromEntries(schema.fields.map(({ key }) => [key, null]));
+}
+
+export function getFieldLockReason(row: WorkbookRow, key: string): string | undefined {
+  return WORKBOOK_SCHEMAS[row.schemaId].lockReason(row, key);
+}
+
+export function clearRowValues(row: WorkbookRow): AnnotationValues {
+  const schema = WORKBOOK_SCHEMAS[row.schemaId];
+  return Object.fromEntries(schema.fields.map(({ key }) => [
+    key, schema.lockReason(row, key) ? row.values[key] ?? null : null,
+  ]));
 }
 
 export function isValueFilled(value: string | number | null | undefined): boolean {
@@ -95,52 +179,37 @@ export function isValueFilled(value: string | number | null | undefined): boolea
 
 export type RowCompletionStatus = 'empty' | 'partial' | 'complete' | 'warning';
 
-export function getRowFilledCount(values: AnnotationValues): number {
-  return ALL_ANNOTATION_KEYS.filter((k) => isValueFilled(values[k])).length;
+export function getRequiredFieldCount(row: WorkbookRow): number {
+  return WORKBOOK_SCHEMAS[row.schemaId].fields.filter(({ kind }) => kind !== 'text').length;
 }
 
-export function getRowWarnings(row: AnnotationRow): string[] {
-  const warnings: string[] = [];
-  const { values, expectedElementsCount } = row;
-
-  if (
-    values.elementsPresents !== null &&
-    expectedElementsCount !== null &&
-    values.elementsPresents > expectedElementsCount
-  ) {
-    warnings.push(
-      `Le nombre d'éléments présents (${values.elementsPresents}) dépasse le nombre d'éléments attendus (${expectedElementsCount}).`,
-    );
-  }
-
-  if (values.erreurCritique === 'oui' && values.affirmationFausse === 'non') {
-    warnings.push(
-      'Cohérence à vérifier : « Erreur critique » vaut « oui » alors que « Au moins une affirmation fausse » vaut « non ».',
-    );
-  }
-
-  return warnings;
+export function getRowFilledCount(row: WorkbookRow): number {
+  return WORKBOOK_SCHEMAS[row.schemaId].fields.filter(({ key, kind }) =>
+    kind !== 'text' && (isValueFilled(row.values[key]) ||
+      (row.schemaId === 'relecture' && Boolean(getFieldLockReason(row, key)))),
+  ).length;
 }
 
-export function getRowCompletionStatus(row: AnnotationRow): RowCompletionStatus {
-  const filled = getRowFilledCount(row.values);
-  if (filled === 0) return 'empty';
-  if (
-    row.values.elementsPresents !== null &&
-    row.expectedElementsCount !== null &&
-    row.values.elementsPresents > row.expectedElementsCount
-  ) {
+export function getRowWarnings(row: WorkbookRow): string[] {
+  return WORKBOOK_SCHEMAS[row.schemaId].warnings(row);
+}
+
+export function getRowCompletionStatus(row: WorkbookRow): RowCompletionStatus {
+  if (row.schemaId === 'annotation' ? exceedsExpectedCount(row) : getRowWarnings(row).length > 0) {
     return 'warning';
   }
-  if (filled === ALL_ANNOTATION_KEYS.length) return 'complete';
-  return 'partial';
+  const filled = getRowFilledCount(row);
+  if (filled === 0) return 'empty';
+  return filled === getRequiredFieldCount(row) ? 'complete' : 'partial';
 }
 
-export function isRowDirty(row: AnnotationRow): boolean {
-  return ALL_ANNOTATION_KEYS.some((k) => row.values[k] !== row.initialValues[k]);
+export function isRowDirty(row: WorkbookRow): boolean {
+  return WORKBOOK_SCHEMAS[row.schemaId].fields.some(
+    ({ key }) => row.values[key] !== row.initialValues[key],
+  );
 }
 
-export function isWorkbookDirty(rows: AnnotationRow[]): boolean {
+export function isWorkbookDirty(rows: WorkbookRow[]): boolean {
   return rows.some(isRowDirty);
 }
 
@@ -159,7 +228,7 @@ export function findCriterionDescription(
   if (!grouped) return undefined;
 
   const groupName = grouped.criterion.toLowerCase();
-  const labels = ANNOTATION_FIELD_DEFAULTS.map((spec) => spec.header).filter((label) =>
+  const labels = [...ANNOTATION_FIELD_DEFAULTS, ...REVIEW_FIELDS].map((spec) => spec.header).filter((label) =>
     groupName.includes(label.toLowerCase()),
   );
   if (labels.length < 2) return grouped.description;
@@ -195,7 +264,7 @@ export function validateUploadedFile(file: Pick<File, 'name' | 'type'>): string 
   }
 
   if (!lowerName.endsWith('.xlsx')) {
-    return `Format non pris en charge (« ${file.name} »). Veuillez ouvrir un fichier Excel .xlsx généré par uidt-rag annotations.`;
+    return `Format non pris en charge (« ${file.name} »). Veuillez ouvrir un fichier Excel .xlsx d’annotation ou de relecture UIDT RAG.`;
   }
 
   return null;

@@ -6,6 +6,7 @@ import { validateUploadedFile } from '../lib/annotationSchema';
 import { parseExpectedElements } from '../lib/expectedElements';
 import * as fileIo from '../lib/fileIo';
 import { createSyntheticWorkbookBuffer } from './syntheticWorkbook';
+import { createSyntheticReviewWorkbookBuffer } from './syntheticReviewWorkbook';
 
 describe('Blind annotation validation and SafeMarkdown', () => {
   it('refuses correspondance.json and any .json or non-xlsx file', () => {
@@ -29,12 +30,13 @@ describe('Blind annotation validation and SafeMarkdown', () => {
   it('renders Markdown without interpreting raw HTML tags', () => {
     const { container } = render(
       <SafeMarkdown
-        content={'Texte **gras** et <script>alert(1)</script> et <img src=x onerror=alert(2) />'}
+        content={'Texte **gras** et <script>alert(1)</script> et <img src=x onerror=alert(2) />\n\n![Légende](https://example.test/image.png)'}
       />,
     );
     expect(container.querySelector('strong')?.textContent).toBe('gras');
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
+    expect(container).toHaveTextContent('Légende');
   });
 
   it('parses expected elements into typed critique/secondaire items', () => {
@@ -51,6 +53,7 @@ describe('Blind annotation validation and SafeMarkdown', () => {
 describe('App annotation flow', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   it('toggles the color theme and remembers the choice after reopening the app', () => {
@@ -172,6 +175,8 @@ describe('App annotation flow', () => {
     }
 
     // Score Justesse = 3, then toggle back off to empty
+    expect(screen.getByTitle('Valeur NA préremplie dans le classeur')).toHaveTextContent('NA');
+    expect(screen.queryByRole('group', { name: 'Fuite interne' })).toBeNull();
     const justesseGroup = screen.getByRole('group', { name: 'Justesse' });
     const btn3 = justesseGroup.querySelector('button:nth-child(4)') as HTMLButtonElement;
     expect(btn3.textContent).toBe('3');
@@ -201,5 +206,61 @@ describe('App annotation flow', () => {
     expect(exportedName).toBe('campagne_fictive_T.xlsx');
     expect(exportedBytes).toBeInstanceOf(Uint8Array);
     expect(exportedBytes.byteLength).toBeGreaterThan(0);
+  });
+
+  it('propose l’onglet adapté et conserve des sessions indépendantes', async () => {
+    const annotationBuffer = await createSyntheticWorkbookBuffer();
+    const reviewBuffer = await createSyntheticReviewWorkbookBuffer();
+    vi.spyOn(fileIo, 'readFileAsArrayBuffer').mockImplementation(async (file) =>
+      file.name === 'annotation.xlsx' ? annotationBuffer : reviewBuffer,
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const download = vi.spyOn(fileIo, 'downloadWorkbookBytes').mockImplementation(() => {});
+    const drop = (name: string) => fireEvent.drop(
+      screen.getByRole('button', { name: /Déposer ou sélectionner/ }),
+      { dataTransfer: { files: [new File([], name)] } },
+    );
+
+    const { unmount } = render(<App />);
+    const annotationTab = screen.getByRole('tab', { name: 'Annotation des réponses' });
+    const reviewTab = screen.getByRole('tab', { name: 'Relecture des références' });
+    fireEvent.keyDown(annotationTab, { key: 'ArrowRight' });
+    expect(reviewTab).toHaveAttribute('aria-selected', 'true');
+    expect(reviewTab).toHaveFocus();
+
+    drop('annotation.xlsx');
+    expect(await screen.findByRole('status')).toHaveTextContent('correspond à l’onglet « Annotation des réponses »');
+    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir dans l’onglet Annotation des réponses' }));
+    const justesse = await screen.findByRole('group', { name: 'Justesse' });
+    fireEvent.click(within(justesse).getByRole('button', { name: '2' }));
+
+    fireEvent.click(reviewTab);
+    drop('relecture.xlsx');
+    expect(await screen.findByText('Question T-001 — élément 1 sur 2')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ouvrir le document' })).toHaveAttribute('rel', 'noopener noreferrer');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Citation exacte' })).getByRole('button', { name: 'non' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Écrivez la raison en une phrase dans Remarque');
+    fireEvent.click(screen.getByRole('button', { name: 'Télécharger .xlsx' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('dont 1 avec une remarque attendue'));
+    await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Uint8Array), 'relecture.xlsx'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Remarque' }), { target: { value: 'Motif fictif.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
+    expect(screen.getByText('Question T-001 — élément 2 sur 2')).toBeInTheDocument();
+    expect(screen.getByTitle('Jugé sur la première ligne de la question')).toHaveTextContent('NA');
+    expect(screen.queryByRole('group', { name: 'Comportement attendu correct' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Ouvrir le document' })).toBeNull();
+
+    fireEvent.click(annotationTab);
+    expect(within(screen.getByRole('group', { name: 'Justesse' })).getByRole('button', { name: '2' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(reviewTab);
+    unmount();
+
+    render(<App />);
+    expect(screen.getByRole('tab', { name: 'Relecture des références' })).toHaveAttribute('aria-selected', 'true');
+    drop('relecture.xlsx');
+    expect(await screen.findByText('Question T-001 — élément 2 sur 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Précédente' }));
+    expect(screen.getByRole('textbox', { name: 'Remarque' })).toHaveValue('Motif fictif.');
   });
 });

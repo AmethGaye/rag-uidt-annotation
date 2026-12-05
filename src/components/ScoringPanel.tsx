@@ -5,33 +5,31 @@ import {
   ChevronRight,
   Eraser,
   HelpCircle,
+  Lock,
   X,
 } from 'lucide-react';
 import {
-  ALL_ANNOTATION_KEYS,
+  getFieldLockReason,
+  getRequiredFieldCount,
   findCriterionDescription,
   getRowFilledCount,
   getRowWarnings,
   isValueFilled,
 } from '../lib/annotationSchema';
 import type {
-  AnnotationColumnKey,
   AnnotationFieldSpec,
-  AnnotationRow,
+  WorkbookRow,
   CriterionGuideline,
 } from '../types/annotation';
 
 interface ScoringPanelProps {
-  row: AnnotationRow;
+  row: WorkbookRow;
   fieldSpecs: AnnotationFieldSpec[];
   criteria: CriterionGuideline[];
   canGoPrev: boolean;
   canGoNext: boolean;
   hasNextIncomplete: boolean;
-  onChangeValue: (
-    key: AnnotationColumnKey,
-    value: string | number | null,
-  ) => void;
+  onChangeValue: (key: string, value: string | number | null) => void;
   onClearRow: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -53,7 +51,11 @@ export function ScoringPanel({
 }: ScoringPanelProps) {
   const [openHelpKeys, setOpenHelpKeys] = useState<Record<string, boolean>>({});
 
-  const filledCount = getRowFilledCount(row.values);
+  const filledCount = getRowFilledCount(row);
+  const total = getRequiredFieldCount(row);
+  const expectedCount = row.schemaId === 'annotation' ? row.expectedElementsCount : null;
+  const title = row.schemaId === 'relecture' ? 'Grille de relecture' : 'Grille de notation';
+  const canClear = fieldSpecs.some(({ key }) => isValueFilled(row.values[key]) && !getFieldLockReason(row, key));
   const warnings = getRowWarnings(row);
 
   const toggleHelp = (key: string) => {
@@ -61,20 +63,20 @@ export function ScoringPanel({
   };
 
   return (
-    <aside className="scoring-pane" aria-label="Grille de notation">
+    <aside className="scoring-pane" aria-label={title}>
       <div className="scoring-header">
         <div>
-          <h2 className="scoring-header-title">Grille de notation</h2>
+          <h2 className="scoring-header-title">{title}</h2>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            {filledCount} / {ALL_ANNOTATION_KEYS.length} critères renseignés
+            {filledCount} / {total} critères renseignés
           </span>
         </div>
         <button
           type="button"
           className="btn btn-sm"
           onClick={onClearRow}
-          disabled={filledCount === 0}
-          title="Vider toutes les notes de cette réponse"
+          disabled={!canClear}
+          title="Vider les champs modifiables de cette ligne"
         >
           <Eraser size={13} /> Vider
         </button>
@@ -93,7 +95,8 @@ export function ScoringPanel({
         )}
 
         {fieldSpecs.map((spec) => {
-          const currentValue = row.values[spec.key];
+          const currentValue = row.values[spec.key] ?? null;
+          const lockReason = getFieldLockReason(row, spec.key);
           const initialValue = row.initialValues[spec.key];
           const isFilled = isValueFilled(currentValue);
           const isModified = currentValue !== initialValue;
@@ -108,7 +111,7 @@ export function ScoringPanel({
               <div className="score-field-top">
                 <label
                   className="score-field-label"
-                  htmlFor={spec.kind === 'integer' ? `field-${spec.key}` : undefined}
+                  htmlFor={!lockReason && spec.kind !== 'choice' ? `field-${spec.key}` : undefined}
                 >
                   {spec.header}
                 </label>
@@ -124,7 +127,7 @@ export function ScoringPanel({
                       Modifié
                     </span>
                   )}
-                  {isFilled && (
+                  {isFilled && !lockReason && (
                     <button
                       type="button"
                       className="icon-btn"
@@ -154,7 +157,20 @@ export function ScoringPanel({
                 <div className="score-help-box">{description}</div>
               )}
 
-              {spec.kind === 'integer' ? (
+              {lockReason ? (
+                <div className="locked-field" title={lockReason}>
+                  <Lock size={14} aria-hidden="true" />
+                  <span>{currentValue ?? 'NA'} · {lockReason}</span>
+                </div>
+              ) : spec.kind === 'text' ? (
+                <textarea
+                  id={`field-${spec.key}`}
+                  className="score-textarea"
+                  rows={3}
+                  value={currentValue ?? ''}
+                  onChange={(e) => onChangeValue(spec.key, e.target.value || null)}
+                />
+              ) : spec.kind === 'integer' ? (
                 <div className="integer-row">
                   <div className="integer-controls">
                     <button
@@ -211,19 +227,19 @@ export function ScoringPanel({
                     >
                       +
                     </button>
-                    {row.expectedElementsCount !== null && (
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        / {row.expectedElementsCount} attendus
+                    {expectedCount !== null && (
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        / {expectedCount} attendus
                       </span>
                     )}
                   </div>
 
-                  {row.expectedElementsCount !== null &&
-                    row.expectedElementsCount >= 0 &&
-                    row.expectedElementsCount <= 8 && (
+                  {expectedCount !== null &&
+                    expectedCount >= 0 &&
+                    expectedCount <= 8 && (
                       <div className="choice-group" role="group" aria-label={`Raccourcis ${spec.header}`}>
                         {Array.from(
-                          { length: row.expectedElementsCount + 1 },
+                          { length: expectedCount + 1 },
                           (_, n) => (
                             <button
                               key={n}

@@ -24,6 +24,7 @@ export function SafeMarkdown({
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
+          img: ({ alt }) => alt ? <span>{alt}</span> : null,
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noopener noreferrer">
               {children}

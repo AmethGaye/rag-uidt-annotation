@@ -3,6 +3,7 @@ export type ExpectedElementLevel = 'critique' | 'secondaire' | null;
 export interface ExpectedElementItem {
   text: string;
   level: ExpectedElementLevel;
+  selected?: true;
 }
 
 /**
@@ -21,9 +22,9 @@ export function parseExpectedElements(raw: string): ExpectedElementItem[] {
     if (!cleanLine) continue;
 
     // Handle cases where multiple `•` bullets appear on the same line
-    if (cleanLine.includes('•')) {
+    if (cleanLine.includes('•') || cleanLine.includes('→')) {
       const parts = cleanLine
-        .split(/\s*•\s+/)
+        .split(/\s*•\s+|\s+(?=→\s*\[(?:critique|secondaire)\])/i)
         .map((p) => p.replace(/^•\s*/, '').trim())
         .filter(Boolean);
       segments.push(...parts);
@@ -34,7 +35,9 @@ export function parseExpectedElements(raw: string): ExpectedElementItem[] {
 
   return segments
     .map((segment): ExpectedElementItem | null => {
-      const withoutBullet = segment.replace(/^[\s•\-*]+/, '').trim();
+      const selected = /^→/.test(segment);
+      const marker = selected ? { selected: true as const } : {};
+      const withoutBullet = segment.replace(/^[\s•→\-*]+/, '').trim();
       if (!withoutBullet) return null;
 
       const tagMatch = withoutBullet.match(/^\[(critique|secondaire)\]\s*(.*)$/i);
@@ -43,12 +46,14 @@ export function parseExpectedElements(raw: string): ExpectedElementItem[] {
         const text = (tagMatch[2] ?? '').trim();
         if (!text) return null;
         return {
+          ...marker,
           text,
           level: rawLevel === 'critique' ? 'critique' : 'secondaire',
         };
       }
 
       return {
+        ...marker,
         text: withoutBullet,
         level: null,
       };

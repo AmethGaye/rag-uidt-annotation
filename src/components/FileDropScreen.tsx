@@ -2,12 +2,16 @@ import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertCircle, EyeOff, FileSpreadsheet, Lock, ShieldCheck, Upload } from 'lucide-react';
 import { hasFileSystemAccessPicker, pickFileWithSystemAccess } from '../lib/fileIo';
+import type { WorkbookSchema, WorkbookSchemaId } from '../types/annotation';
 
 interface FileDropScreenProps {
   onFileSelected: (file: File) => void;
   errorMessage: string | null;
   isLoading: boolean;
   themeButton: ReactNode;
+  schemaId: WorkbookSchemaId;
+  mismatch: WorkbookSchema | null;
+  onOpenInOtherTab: () => void;
 }
 
 export function FileDropScreen({
@@ -15,7 +19,11 @@ export function FileDropScreen({
   errorMessage,
   isLoading,
   themeButton,
+  schemaId,
+  mismatch,
+  onOpenInOtherTab,
 }: FileDropScreenProps) {
+  const isReview = schemaId === 'relecture';
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -66,11 +74,13 @@ export function FileDropScreen({
           </div>
           {themeButton}
         </div>
-        <h1 className="welcome-title">UIDT RAG — Feuille d’annotation</h1>
+        <h1 className="welcome-title">
+          {isReview ? 'UIDT RAG — Relecture des références' : 'UIDT RAG — Feuille d’annotation'}
+        </h1>
         <p className="welcome-subtitle">
-          Ouvrez un classeur <code>.xlsx</code> produit par <code>uidt-rag annotations</code>,
-          saisissez vos évaluations dans une interface dédiée, puis exportez le classeur
-          complété avec sa structure exacte d’origine.
+          {isReview
+            ? <>Ouvrez le classeur <code>.xlsx</code> de relecture pour vérifier les éléments attendus et leurs citations, puis exportez le classeur complété.</>
+            : <>Ouvrez un classeur <code>.xlsx</code> produit par <code>uidt-rag annotations</code>, saisissez vos évaluations, puis exportez le classeur complété.</>}
         </p>
 
         <div
@@ -101,7 +111,7 @@ export function FileDropScreen({
               : 'Glissez-déposez votre fichier .xlsx ici'}
           </p>
           <p className="dropzone-hint">
-            Format accepté : classeur Excel <code>.xlsx</code> uniquement (à l’aveugle).
+            Format accepté : classeur Excel <code>.xlsx</code>.
           </p>
           <button
             type="button"
@@ -128,6 +138,14 @@ export function FileDropScreen({
           <div className="alert alert-danger" role="alert">
             <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
             <div>{errorMessage}</div>
+          </div>
+        )}
+        {mismatch && (
+          <div className="alert alert-warning mismatch-alert" role="status">
+            <p>Ce classeur correspond à l’onglet « {mismatch.label} ».</p>
+            <button type="button" className="btn btn-sm" onClick={onOpenInOtherTab}>
+              Ouvrir dans l’onglet {mismatch.label}
+            </button>
           </div>
         )}
 

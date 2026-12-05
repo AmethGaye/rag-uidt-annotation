@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import {
-  ALL_ANNOTATION_KEYS,
+  getRequiredFieldCount,
   getRowCompletionStatus,
   getRowFilledCount,
 } from '../lib/annotationSchema';
-import type { AnnotationRow } from '../types/annotation';
+import type { WorkbookRow } from '../types/annotation';
 
 type FilterMode = 'all' | 'todo' | 'done';
 
 interface ResponseSidebarProps {
-  rows: AnnotationRow[];
+  rows: WorkbookRow[];
   selectedIndex: number;
   onSelect: (index: number) => void;
 }
@@ -47,7 +47,7 @@ export function ResponseSidebar({
   }, [rows, filter]);
 
   return (
-    <aside className="sidebar" aria-label="Liste des réponses">
+    <aside className="sidebar" aria-label={rows[0]?.schemaId === 'relecture' ? "Liste des éléments" : "Liste des réponses"}>
       <div className="sidebar-filters" role="tablist" aria-label="Filtrer les réponses">
         <button
           type="button"
@@ -81,12 +81,12 @@ export function ResponseSidebar({
       <div className="sidebar-list">
         {visibleEntries.length === 0 ? (
           <p className="empty-text" style={{ padding: '12px' }}>
-            Aucune réponse dans cette vue.
+            Aucune ligne dans cette vue.
           </p>
         ) : (
           visibleEntries.map(({ row, index }) => {
             const status = getRowCompletionStatus(row);
-            const filled = getRowFilledCount(row.values);
+            const filled = getRowFilledCount(row);
             const isSelected = index === selectedIndex;
 
             return (
@@ -104,14 +104,14 @@ export function ResponseSidebar({
                     {row.questionId && (
                       <span className="badge sidebar-question-id">{row.questionId}</span>
                     )}
-                    {row.role && <span className="badge">{row.role}</span>}
+                    {row.schemaId === 'annotation' && row.role && <span className="badge">{row.role}</span>}
                   </span>
                   <span className="sidebar-item-count">
-                    {filled}/{ALL_ANNOTATION_KEYS.length}
+                    {filled}/{getRequiredFieldCount(row)}
                   </span>
                 </div>
                 <span className="sidebar-item-preview">
-                  {row.questionText || 'Question sans texte'}
+                  {(row.schemaId === 'relecture' ? row.element : row.questionText) || 'Question sans texte'}
                 </span>
               </button>
             );
