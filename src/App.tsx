@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Download,
   FileSpreadsheet,
   FolderOpen,
   Lock,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { ConsignesModal } from './components/ConsignesModal';
 import { ContentComparisonPane } from './components/ContentComparisonPane';
@@ -28,7 +30,51 @@ import type {
   LoadedWorkbook,
 } from './types/annotation';
 
+type Theme = 'light' | 'dark';
+const THEME_KEY = 'uidt-annotation-theme';
+const DARK_THEME_QUERY = '(prefers-color-scheme: dark)';
+
 export function App() {
+  const [themePreference, setThemePreference] = useState<Theme | null>(() => {
+    try {
+      const stored = localStorage.getItem(THEME_KEY);
+      return stored === 'light' || stored === 'dark' ? stored : null;
+    } catch {
+      return null;
+    }
+  });
+  const [systemDark, setSystemDark] = useState(
+    () => window.matchMedia?.(DARK_THEME_QUERY).matches ?? false,
+  );
+  const isDark = themePreference ? themePreference === 'dark' : systemDark;
+
+  useEffect(() => {
+    if (themePreference) return;
+    const query = window.matchMedia?.(DARK_THEME_QUERY);
+    if (!query) return;
+    const update = () => setSystemDark(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [themePreference]);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+    return () => {
+      delete document.documentElement.dataset.theme;
+    };
+  }, [isDark]);
+
+  const toggleTheme = () => {
+    const nextTheme = isDark ? 'light' : 'dark';
+    setThemePreference(nextTheme);
+    try {
+      localStorage.setItem(THEME_KEY, nextTheme);
+    } catch {
+      // Le thème reste actif pour la session si le stockage est indisponible.
+    }
+  };
+
   const [workbook, setWorkbook] = useState<LoadedWorkbook | null>(null);
   const [rows, setRows] = useState<AnnotationRow[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -202,12 +248,26 @@ export function App() {
     return -1;
   }, [rows, selectedIndex]);
 
+  const themeButton = (
+    <button
+      type="button"
+      className="btn theme-toggle"
+      aria-label="Thème sombre"
+      aria-pressed={isDark}
+      title={isDark ? 'Passer au thème clair' : 'Passer au thème sombre'}
+      onClick={toggleTheme}
+    >
+      {isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+    </button>
+  );
+
   if (!workbook) {
     return (
       <FileDropScreen
         onFileSelected={(file) => void handleFileSelected(file)}
         errorMessage={errorMessage}
         isLoading={isLoading}
+        themeButton={themeButton}
       />
     );
   }
@@ -293,6 +353,7 @@ export function App() {
             <Download size={14} />
             {isExporting ? 'Export en cours…' : 'Télécharger .xlsx'}
           </button>
+          {themeButton}
         </div>
       </header>
 

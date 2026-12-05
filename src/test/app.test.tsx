@@ -53,6 +53,28 @@ describe('App annotation flow', () => {
     vi.restoreAllMocks();
   });
 
+  it('toggles the color theme and remembers the choice after reopening the app', () => {
+    const { unmount } = render(<App />);
+    try {
+      const toggle = screen.getByRole('button', { name: 'Thème sombre' });
+      expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(toggle);
+      expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+      expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+      unmount();
+      render(<App />);
+      const restoredToggle = screen.getByRole('button', { name: 'Thème sombre' });
+      expect(restoredToggle).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(restoredToggle);
+      expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    } finally {
+      localStorage.removeItem('uidt-annotation-theme');
+    }
+  });
+
   it('rejects a dropped .json file with a clear blind-annotation message', async () => {
     render(<App />);
     const dropzone = screen.getByRole('button', {
@@ -91,6 +113,7 @@ describe('App annotation flow', () => {
     });
 
     expect(await screen.findByText('campagne_fictive_T.xlsx')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thème sombre' })).toBeInTheDocument();
     expect(screen.getByText(/Réponse 1 \/ 2/i)).toBeInTheDocument();
 
     // Blindness: opaque Code 'FICT-001' must not be displayed

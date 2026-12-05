@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { AlertCircle, EyeOff, FileSpreadsheet, Lock, ShieldCheck, Upload } from 'lucide-react';
 import { hasFileSystemAccessPicker, pickFileWithSystemAccess } from '../lib/fileIo';
 
@@ -6,12 +7,14 @@ interface FileDropScreenProps {
   onFileSelected: (file: File) => void;
   errorMessage: string | null;
   isLoading: boolean;
+  themeButton: ReactNode;
 }
 
 export function FileDropScreen({
   onFileSelected,
   errorMessage,
   isLoading,
+  themeButton,
 }: FileDropScreenProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -56,9 +59,12 @@ export function FileDropScreen({
   return (
     <main className="welcome-page">
       <section className="welcome-card">
-        <div className="welcome-badge">
-          <Lock size={13} />
-          Traitement 100 % local dans le navigateur
+        <div className="welcome-top">
+          <div className="welcome-badge">
+            <Lock size={13} />
+            Traitement 100 % local dans le navigateur
+          </div>
+          {themeButton}
         </div>
         <h1 className="welcome-title">UIDT RAG — Feuille d’annotation</h1>
         <p className="welcome-subtitle">

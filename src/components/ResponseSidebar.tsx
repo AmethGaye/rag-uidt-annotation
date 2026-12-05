@@ -102,11 +102,11 @@ export function ResponseSidebar({
                     <span className={`status-dot ${status}`} aria-hidden="true" />
                     <span>#{index + 1}</span>
                     {row.questionId && (
-                      <span className="badge">{row.questionId}</span>
+                      <span className="badge sidebar-question-id">{row.questionId}</span>
                     )}
                     {row.role && <span className="badge">{row.role}</span>}
                   </span>
-                  <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+                  <span className="sidebar-item-count">
                     {filled}/{ALL_ANNOTATION_KEYS.length}
                   </span>
                 </div>
