@@ -4,7 +4,7 @@ import type { ElementReviewRow, QuestionReviewRow, ReferenceReviewRow } from '..
 import { ExpectedElementsList } from './ExpectedElementsList';
 import { SafeMarkdown } from './SafeMarkdown';
 import { ScoringPanel, type ScoringPanelProps } from './ScoringPanel';
-import { ReviewReminder } from './ReviewReminder';
+import { ReviewCitation } from './ReviewCitation';
 import { readLocal, writeLocal } from '../lib/workspaceDraft';
 
 const BEHAVIORS = new Map([
@@ -148,7 +148,7 @@ export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }:
           tabIndex={0}
         >
           <ScoringPanel row={row} {...scoringProps}>
-            {row.volet === 'elements' && !sourceVisible && <ReviewReminder key={row.rowNumber} row={row} />}
+            {row.volet === 'elements' && !sourceVisible && <ReviewCitation key={row.rowNumber} row={row} />}
           </ScoringPanel>
         </div>
         <div
@@ -208,17 +208,7 @@ function ReviewSource({ row }: { row: ElementReviewRow }) {
       </div>
       <div className="review-source">
         <SafeMarkdown content={row.element} />
-        <div className="panel-card-header citation-header">
-          <h3 className="panel-card-label">Citation</h3>
-          {row.volet === 'elements' && row.quoteFound === 'oui' && (
-            <span className="badge" title="Présence vérifiée par le script ; le soutien de l'élément reste à juger">
-              Texte retrouvé dans le document
-            </span>
-          )}
-          {row.volet === 'elements' && row.quoteFound === 'non' && <span className="badge badge-warning">Texte introuvable : à vérifier</span>}
-        </div>
-        {row.quote.trim() ? <blockquote>« {row.quote.trim()} »</blockquote>
-          : <p className="empty-text">Aucune citation renseignée.</p>}
+        <ReviewCitation row={row} />
         <dl className="review-source-details">
           {row.document && <div><dt>Document</dt><dd>{row.document}</dd></div>}
           {row.page && <div><dt>Page</dt><dd>{row.page}</dd></div>}
