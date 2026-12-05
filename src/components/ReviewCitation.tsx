@@ -39,9 +39,9 @@ export function ReviewCitation({ row }: { row: Pick<ElementReviewRow, 'quote' | 
         )}
       </div>
       {isElements && row.quoteFound === 'oui' && (
-        <span className="badge" title="Présence vérifiée par le script ; le soutien de l'élément reste à juger">
+        <p className="citation-status" title="Présence vérifiée par le script ; le soutien de l'élément reste à juger">
           Texte retrouvé dans le document
-        </span>
+        </p>
       )}
       {isElements && row.quoteFound === 'non' && <span className="badge badge-warning">Texte introuvable : à vérifier</span>}
       {text ? (

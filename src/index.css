@@ -1153,6 +1153,13 @@ pre {
   align-self: flex-start;
 }
 
+.citation-status {
+  margin: 0;
+  font-size: var(--size-label);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
 .review-citation .panel-card-label {
   color: var(--accent);
 }

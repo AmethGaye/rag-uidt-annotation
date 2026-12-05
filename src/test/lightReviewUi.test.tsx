@@ -65,10 +65,12 @@ describe('Parcours de relecture allégée', () => {
     const checkCitation = () => {
       const section = citation();
       const title = within(section).getByRole('heading', { name: 'Citation' });
-      const badge = within(section).getByText('Texte retrouvé dans le document');
-      expect(title.parentElement?.nextElementSibling).toBe(badge);
-      expect(badge.nextElementSibling?.tagName).toBe('BLOCKQUOTE');
-      expect(badge.nextElementSibling).toHaveTextContent('La salle des inventions garde les tickets.');
+      const statusText = within(section).getByText('Texte retrouvé dans le document');
+      expect(statusText.tagName).toBe('P');
+      expect(statusText).not.toHaveClass('badge');
+      expect(title.parentElement?.nextElementSibling).toBe(statusText);
+      expect(statusText.nextElementSibling?.tagName).toBe('BLOCKQUOTE');
+      expect(statusText.nextElementSibling).toHaveTextContent('La salle des inventions garde les tickets.');
     };
     checkCitation();
     choose('Élément soutenu par la citation', 'oui');
@@ -106,7 +108,6 @@ describe('Parcours de relecture allégée', () => {
     else expect(screen.queryByText('Citation exacte')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Élément à vérifier' }));
     const found = screen.getByText('Texte retrouvé dans le document');
-    expect(found.className).toBe('badge');
     expect(found).toHaveAttribute('title', "Présence vérifiée par le script ; le soutien de l'élément reste à juger");
     fireEvent.click(screen.getByRole('button', { name: 'Suivante' }));
     const title = screen.getByRole('heading', { name: 'Question' });
