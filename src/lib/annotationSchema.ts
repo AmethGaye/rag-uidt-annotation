@@ -170,6 +170,32 @@ export const WORKBOOK_SCHEMAS: Record<WorkbookSchemaId, WorkbookSchema> = {
   },
 };
 
+const PASS2_HEADERS = {
+  questionText: COMMON_HEADERS.questionText,
+  llmAnswer: 'Réponse (avec ses marques)',
+  citationMap: 'Marques → extraits',
+  excerpts: 'Extraits envoyés au modèle',
+};
+
+const PASS2_FIELDS = ([
+  ['affirmationsAppuyees', 'Affirmations appuyées', 'Affirmations appuyées / non étayées / fausses'],
+  ['affirmationsNonEtayees', 'Affirmations non étayées', 'Affirmations appuyées / non étayées / fausses'],
+  ['affirmationsFausses', 'Affirmations fausses', 'Affirmations appuyées / non étayées / fausses'],
+  ['affirmationsCitees', 'Affirmations portant une citation valide'],
+  ['citationsAppuient', 'Citations qui appuient', "Citations qui appuient / qui n'appuient pas"],
+  ['citationsNAppuientPas', "Citations qui n'appuient pas", "Citations qui appuient / qui n'appuient pas"],
+] as const).map(([key, header, helpHeading]): AnnotationFieldSpec => ({
+  key, header, helpHeading, kind: 'integer', min: 0,
+}));
+
+export const ANNOTATION_PASS_2: WorkbookSchema = {
+  ...WORKBOOK_SCHEMAS.annotation,
+  annotationPass: 2,
+  readOnlyHeaders: { ...PASS2_HEADERS, questionId: COMMON_HEADERS.questionId, role: 'Rôle' },
+  requiredHeaders: [...Object.values(PASS2_HEADERS), ...PASS2_FIELDS.map(({ header }) => header)],
+  fields: PASS2_FIELDS,
+};
+
 export const REVIEW_SECTIONS: Record<ReviewSection, WorkbookSchema> = {
   elements: {
     ...WORKBOOK_SCHEMAS.relecture,
@@ -202,6 +228,7 @@ export const REVIEW_SECTIONS: Record<ReviewSection, WorkbookSchema> = {
 };
 
 function rowSchema(row: WorkbookRow): WorkbookSchema {
+  if (row.schemaId === 'annotation' && row.pass2Evidence) return ANNOTATION_PASS_2;
   return row.schemaId === 'relecture' && row.volet !== 'legacy'
     ? REVIEW_SECTIONS[row.volet] : WORKBOOK_SCHEMAS[row.schemaId];
 }

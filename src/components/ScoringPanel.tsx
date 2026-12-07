@@ -88,7 +88,7 @@ export function ScoringPanel({
           const initialValue = row.initialValues[spec.key];
           const isFilled = isValueFilled(currentValue);
           const isModified = currentValue !== initialValue;
-          const description = findCriterionDescription(spec.header, criteria);
+          const description = findCriterionDescription(spec.helpHeading ?? spec.header, criteria);
           const showHelp = Boolean(openHelpKeys[spec.key]);
 
           return (

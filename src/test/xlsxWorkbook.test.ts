@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
-import { clearRowValues, getFieldLockReason, getRowCompletionStatus, getRowWarnings } from '../lib/annotationSchema';
+import { clearRowValues, getFieldLockReason, getRequiredFieldCount, getRowCompletionStatus, getRowWarnings } from '../lib/annotationSchema';
 import {
   exportAnnotationWorkbook,
   loadAnnotationWorkbook,
@@ -9,6 +9,48 @@ import {
 import { createSyntheticWorkbookBuffer } from './syntheticWorkbook';
 
 describe('xlsxWorkbook reader and exporter', () => {
+  it('loads and exports the six integer criteria in a pass 2 annotation workbook', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Notation');
+    sheet.addTable({
+      name: 'tblNotation',
+      ref: 'A1',
+      columns: [
+        'Texte de la question', 'Réponse (avec ses marques)', 'Marques → extraits', 'Extraits envoyés au modèle',
+        'Affirmations appuyées', 'Affirmations non étayées', 'Affirmations fausses',
+        'Affirmations portant une citation valide', 'Citations qui appuient', "Citations qui n'appuient pas",
+        'Code', 'Question', 'Rôle',
+      ].map((name) => ({ name })),
+      rows: [['Où retirer le badge fictif ?', 'Au guichet Z [1].', '[1] → Guide', '[1] Guide\nLe badge se retire au guichet Z.',
+        1, 0, 0, 1, 1, null, 'FICT-001', 'QF01', 'membre']],
+    });
+    sheet.getCell('J2').dataValidation = { type: 'whole', operator: 'greaterThanOrEqual', formulae: [0], allowBlank: true };
+    const meta = workbook.addWorksheet('meta', { state: 'hidden' });
+    meta.addRow(['passe', '2']);
+    const buffer = await workbook.xlsx.writeBuffer() as ArrayBuffer;
+    const loaded = await loadAnnotationWorkbook('passe2.xlsx', buffer);
+    expect(loaded.schema.id).toBe('annotation');
+    expect(loaded.schema.annotationPass).toBe(2);
+    expect(loaded.fieldSpecs.map(({ kind }) => kind)).toEqual(Array(6).fill('integer'));
+    const [row] = loaded.rows;
+    expect(row).toMatchObject({
+      llmAnswer: 'Au guichet Z [1].',
+      pass2Evidence: { citationMap: '[1] → Guide', excerpts: '[1] Guide\nLe badge se retire au guichet Z.' },
+      values: { affirmationsAppuyees: 1, affirmationsNonEtayees: 0, citationsNAppuientPas: null },
+    });
+    expect(getRequiredFieldCount(row!)).toBe(6);
+    expect(getRowCompletionStatus(row!)).toBe('partial');
+    const edits = [{ ...row!, values: { ...row!.values, citationsNAppuientPas: 0 } }];
+    expect(getRowCompletionStatus(edits[0]!)).toBe('complete');
+    const bytes = await exportAnnotationWorkbook(loaded, edits);
+    const exported = new ExcelJS.Workbook();
+    await exported.xlsx.load(new Uint8Array(bytes).buffer);
+    expect(exported.getWorksheet('Notation')?.getCell('J2').value).toBe(0);
+    expect(exported.getWorksheet('Notation')?.getCell('J2').dataValidation).toEqual(sheet.getCell('J2').dataValidation);
+    expect(exported.getWorksheet('Notation')?.getCell('D2').text).toBe('[1] Guide\nLe badge se retire au guichet Z.');
+    expect(exported.getWorksheet('meta')?.state).toBe('hidden');
+  });
+
   it('loads an openpyxl-style workbook (/xl/tables/...), parsing Consignes, Notation, and hidden meta', async () => {
     const buf = await createSyntheticWorkbookBuffer({ openpyxlTableTargets: true });
     const loaded = await loadAnnotationWorkbook('fictif_passe1_T.xlsx', buf);

@@ -14,6 +14,7 @@ export function AnnotationPane({ row, scoringProps, navigation }: AnnotationPane
   const questionTitleId = useId();
   const answerTitleId = useId();
   const behavior = row.expectedBehavior.trim();
+  const evidence = row.pass2Evidence;
 
   return (
     <section className="content-pane" aria-label="Contenu de la réponse à annoter">
@@ -41,40 +42,56 @@ export function AnnotationPane({ row, scoringProps, navigation }: AnnotationPane
           <SafeMarkdown content={row.llmAnswer} emptyPlaceholder="Réponse vide." />
         </article>
 
-        <article className="panel-card" aria-label="Réponse de référence">
-          <div className="panel-card-header">
-            <h2 className="panel-card-label">Réponse de référence</h2>
-          </div>
-          <SafeMarkdown content={row.referenceAnswer} emptyPlaceholder="Aucune référence renseignée." />
-          {row.context.trim() && (
-            <div className="reference-context">
-              <h3 className="panel-card-label">Contexte</h3>
-              <SafeMarkdown content={row.context} />
-            </div>
-          )}
-        </article>
+        {evidence ? (
+          [
+            { title: 'Marques → extraits', text: evidence.citationMap },
+            { title: 'Extraits envoyés au modèle', text: evidence.excerpts },
+          ].map(({ title, text }) => (
+            <article className="panel-card" aria-label={title} key={title}>
+              <div className="panel-card-header">
+                <h2 className="panel-card-label">{title}</h2>
+              </div>
+              <div className="annotation-evidence">{text.trim() || 'Aucun contenu.'}</div>
+            </article>
+          ))
+        ) : (
+          <>
+            <article className="panel-card" aria-label="Réponse de référence">
+              <div className="panel-card-header">
+                <h2 className="panel-card-label">Réponse de référence</h2>
+              </div>
+              <SafeMarkdown content={row.referenceAnswer} emptyPlaceholder="Aucune référence renseignée." />
+              {row.context.trim() && (
+                <div className="reference-context">
+                  <h3 className="panel-card-label">Contexte</h3>
+                  <SafeMarkdown content={row.context} />
+                </div>
+              )}
+            </article>
 
-        <article className="panel-card panel-card-expected" aria-label="Éléments attendus">
-          <div className="panel-card-header">
-            <h2 className="panel-card-label">Éléments attendus</h2>
-            {row.expectedElementsCount !== null && (
-              <span className="badge badge-accent">Attendus : {row.expectedElementsCount}</span>
+            <article className="panel-card panel-card-expected" aria-label="Éléments attendus">
+              <div className="panel-card-header">
+                <h2 className="panel-card-label">Éléments attendus</h2>
+                {row.expectedElementsCount !== null && (
+                  <span className="badge badge-accent">Attendus : {row.expectedElementsCount}</span>
+                )}
+              </div>
+              <ExpectedElementsList content={row.expectedElements} />
+            </article>
+
+            {row.missingCorpusPart.trim() && (
+              <article
+                className="panel-card"
+                aria-label="Partie absente du corpus"
+                style={{ borderColor: 'var(--warning-border)' }}
+              >
+                <div className="panel-card-header">
+                  <h2 className="panel-card-label" style={{ color: 'var(--warning)' }}>Partie absente du corpus</h2>
+                </div>
+                <SafeMarkdown content={row.missingCorpusPart} />
+              </article>
             )}
-          </div>
-          <ExpectedElementsList content={row.expectedElements} />
-        </article>
-
-        {row.missingCorpusPart.trim() && (
-          <article
-            className="panel-card"
-            aria-label="Partie absente du corpus"
-            style={{ borderColor: 'var(--warning-border)' }}
-          >
-            <div className="panel-card-header">
-              <h2 className="panel-card-label" style={{ color: 'var(--warning)' }}>Partie absente du corpus</h2>
-            </div>
-            <SafeMarkdown content={row.missingCorpusPart} />
-          </article>
+          </>
         )}
       </div>
 

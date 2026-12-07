@@ -9,6 +9,7 @@ export interface AnnotationFieldSpec {
   options?: string[];
   min?: number;
   optionalColumn?: boolean;
+  helpHeading?: string;
 }
 
 interface BaseWorkbookRow {
@@ -32,6 +33,7 @@ export interface AnnotationRow extends BaseWorkbookRow {
   llmAnswer: string;
   expectedElementsCount: number | null;
   role: string;
+  pass2Evidence?: { citationMap: string; excerpts: string };
 }
 
 export type ReviewSection = 'elements' | 'questions';
@@ -69,6 +71,7 @@ export type WorkbookRow = AnnotationRow | ReferenceReviewRow;
 
 export interface WorkbookSchema {
   id: WorkbookSchemaId;
+  annotationPass?: 2;
   volet?: ReviewSection;
   label: string;
   readOnlyHeaders: Readonly<Record<string, string>>;

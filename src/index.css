@@ -681,6 +681,11 @@ pre {
   padding-inline: 22px;
 }
 
+.annotation-evidence {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .pinned-content {
   padding-block: 14px;
   background: var(--bg-page);

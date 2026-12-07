@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { getFieldLockReason, REVIEW_SECTIONS, WORKBOOK_SCHEMAS } from './annotationSchema';
+import { ANNOTATION_PASS_2, getFieldLockReason, REVIEW_SECTIONS, WORKBOOK_SCHEMAS } from './annotationSchema';
 import { parseExpectedElements } from './expectedElements';
 import { patchReviewWorksheet } from './reviewExport';
 import type {
@@ -281,6 +281,9 @@ export async function loadAnnotationWorkbook(
         llmAnswer,
         expectedElementsCount: parseIntegerCell(read('expectedElementsCount')),
         role: readText('role'),
+        ...(schema.annotationPass === 2 && {
+          pass2Evidence: { citationMap: readText('citationMap'), excerpts: readText('excerpts') },
+        }),
       });
     } else if (schema.volet === 'questions') {
       rows.push({
@@ -379,7 +382,12 @@ function numberLegacyElements(rows: WorkbookRow[]) {
 
 function selectSchema(meta: WorkbookMeta, headers: Map<string, number>): WorkbookSchema {
   const pass = meta.passe?.toLowerCase();
-  if (pass === '1' || pass === '2') return WORKBOOK_SCHEMAS.annotation;
+  if (pass === '1') return WORKBOOK_SCHEMAS.annotation;
+  if (pass === '2') {
+    return headers.has(WORKBOOK_SCHEMAS.annotation.readOnlyHeaders.llmAnswer!) &&
+      !headers.has(ANNOTATION_PASS_2.readOnlyHeaders.llmAnswer!)
+      ? WORKBOOK_SCHEMAS.annotation : ANNOTATION_PASS_2;
+  }
   if (pass === 'relecture') {
     const volet = meta.volet?.trim().toLowerCase();
     if (!volet) return WORKBOOK_SCHEMAS.relecture;
@@ -387,7 +395,7 @@ function selectSchema(meta: WorkbookMeta, headers: Map<string, number>): Workboo
     throw new Error(`Volet de relecture inconnu dans la feuille « meta » : ${meta.volet}.`);
   }
 
-  const matches = Object.values(WORKBOOK_SCHEMAS).filter((schema) =>
+  const matches = [...Object.values(WORKBOOK_SCHEMAS), ANNOTATION_PASS_2].filter((schema) =>
     schema.requiredHeaders.every((header) => headers.has(header)) &&
     schema.fields.some(({ header }) => headers.has(header)),
   );
