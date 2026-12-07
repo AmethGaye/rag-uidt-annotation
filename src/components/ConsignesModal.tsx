@@ -67,7 +67,7 @@ export function ConsignesModal({ guidelines, onClose }: ConsignesModalProps) {
           )}
 
           {guidelines.definitions && (
-            <GuidelinesTable label="Définitions communes" {...guidelines.definitions} />
+            <GuidelinesTable label={guidelines.definitions.headings[0]} {...guidelines.definitions} />
           )}
           {guidelines.criteria.length > 0 ? (
             <GuidelinesTable

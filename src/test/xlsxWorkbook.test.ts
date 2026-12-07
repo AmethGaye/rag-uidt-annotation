@@ -52,7 +52,8 @@ describe('xlsxWorkbook reader and exporter', () => {
   });
 
   it('loads an openpyxl-style workbook (/xl/tables/...), parsing Consignes, Notation, and hidden meta', async () => {
-    const buf = await createSyntheticWorkbookBuffer({ openpyxlTableTargets: true });
+    const definitionsHeading = 'Définitions communes (à décider avant de noter)';
+    const buf = await createSyntheticWorkbookBuffer({ openpyxlTableTargets: true, definitionsHeading });
     const loaded = await loadAnnotationWorkbook('fictif_passe1_T.xlsx', buf);
 
     expect(loaded.fileName).toBe('fictif_passe1_T.xlsx');
@@ -61,7 +62,7 @@ describe('xlsxWorkbook reader and exporter', () => {
     expect(loaded.schema.id).toBe('annotation');
     expect(loaded.meta.evaluateur).toBe('T');
     expect(loaded.guidelines.title).toBe('Passe fictive :');
-    expect(loaded.guidelines.definitions).toBeNull();
+    expect(loaded.guidelines.definitions?.headings).toEqual([definitionsHeading, 'Définition']);
     expect(loaded.guidelines.criteria.length).toBe(7);
 
     expect(loaded.rows).toHaveLength(2);

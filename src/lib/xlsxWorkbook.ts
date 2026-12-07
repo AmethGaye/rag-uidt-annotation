@@ -121,7 +121,7 @@ function parseConsignes(workbook: ExcelJS.Workbook): WorkbookGuidelines {
   const criteriaHeader = rows.findIndex(([left, right]) =>
     left.toLowerCase() === 'critère' && right.toLowerCase() === 'description');
   const definitionsHeader = rows.findIndex(([left, right]) =>
-    /^définitions?\b/i.test(left) && right.toLowerCase() === 'définition');
+    /^(?:vocabulaire$|définitions?\b)/i.test(left) && right.toLowerCase() === 'définition');
 
   const readRows = (header: number, nextHeader: number): GuidelineRow[] => {
     if (header < 0) return [];

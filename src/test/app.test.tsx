@@ -106,7 +106,7 @@ describe('App annotation flow', () => {
   });
 
   it('loads a synthetic .xlsx, allows scoring without inventing values, opens consignes, and downloads with exact original filename', async () => {
-    const buffer = await createSyntheticWorkbookBuffer({ openpyxlTableTargets: true, includeDefinitions: true });
+    const buffer = await createSyntheticWorkbookBuffer({ openpyxlTableTargets: true, definitionsHeading: 'Vocabulaire' });
     vi.spyOn(fileIo, 'readFileAsArrayBuffer').mockResolvedValue(buffer);
     const downloadSpy = vi
       .spyOn(fileIo, 'downloadWorkbookBytes')
@@ -225,7 +225,7 @@ describe('App annotation flow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Consignes/i }));
     const dialog = await screen.findByRole('dialog');
     const [definitions, criteria] = within(dialog).getAllByRole('table');
-    expect(definitions).toHaveAccessibleName('Définitions communes');
+    expect(definitions).toHaveAccessibleName('Vocabulaire');
     expect(definitions).toHaveTextContent('Ordre de lecture');
     expect(definitions).toHaveTextContent('Lire la réponse puis la comparer à la référence.');
     expect(criteria).toHaveAccessibleName('Critères de notation');

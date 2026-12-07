@@ -6,7 +6,7 @@ export interface CreateSyntheticWorkbookOptions {
   openpyxlTableTargets?: boolean;
   /** Pre-fill Fuite interne with NA on row 2 (like non-visiteur roles). */
   prefillFuiteInterne?: boolean;
-  includeDefinitions?: boolean;
+  definitionsHeading?: string;
 }
 
 /**
@@ -16,7 +16,7 @@ export interface CreateSyntheticWorkbookOptions {
 export async function createSyntheticWorkbookBuffer(
   options: CreateSyntheticWorkbookOptions = {},
 ): Promise<ArrayBuffer> {
-  const { openpyxlTableTargets = true, prefillFuiteInterne = true, includeDefinitions = false } = options;
+  const { openpyxlTableTargets = true, prefillFuiteInterne = true, definitionsHeading } = options;
 
   const wb = new ExcelJS.Workbook();
 
@@ -31,11 +31,11 @@ export async function createSyntheticWorkbookBuffer(
   consignes.getCell('A3').value =
     'Consigne fictive de test : évaluer chaque réponse selon le barème factice.';
 
-  if (includeDefinitions) {
+  if (definitionsHeading) {
     consignes.addTable({
       name: 'tblDefinitions',
       ref: 'A5',
-      columns: [{ name: 'Définitions communes (à décider avant de noter)' }, { name: 'Définition' }],
+      columns: [{ name: definitionsHeading }, { name: 'Définition' }],
       rows: [
         ['Abstention', 'La réponse ne donne aucune information.'],
         ['Ordre de lecture', 'Lire la réponse puis la comparer à la référence.'],
@@ -45,7 +45,7 @@ export async function createSyntheticWorkbookBuffer(
 
   consignes.addTable({
     name: 'tblCriteres',
-    ref: includeDefinitions ? 'A9' : 'A5',
+    ref: definitionsHeading ? 'A9' : 'A5',
     headerRow: true,
     totalsRow: false,
     columns: [{ name: 'Critère' }, { name: 'Description' }],
