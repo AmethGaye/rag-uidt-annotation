@@ -1,10 +1,31 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
-import type { WorkbookGuidelines } from '../types/annotation';
+import type { GuidelineRow, WorkbookGuidelines } from '../types/annotation';
 
 interface ConsignesModalProps {
   guidelines: WorkbookGuidelines;
   onClose: () => void;
+}
+
+function GuidelinesTable({ label, headings, rows }: { label: string; headings: GuidelineRow; rows: GuidelineRow[] }) {
+  return (
+    <table className="criteria-table" aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col">{headings[0]}</th>
+          <th scope="col">{headings[1]}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([name, description], index) => (
+          <tr key={index}>
+            <th scope="row" className="criteria-name">{name}</th>
+            <td className="criteria-desc">{description}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 export function ConsignesModal({ guidelines, onClose }: ConsignesModalProps) {
@@ -45,23 +66,15 @@ export function ConsignesModal({ guidelines, onClose }: ConsignesModalProps) {
             <div className="consignes-intro">{guidelines.intro}</div>
           )}
 
+          {guidelines.definitions && (
+            <GuidelinesTable label="Définitions communes" {...guidelines.definitions} />
+          )}
           {guidelines.criteria.length > 0 ? (
-            <table className="criteria-table">
-              <thead>
-                <tr>
-                  <th>Critère</th>
-                  <th>Description</th>
-                </tr>
-              </thead>
-              <tbody>
-                {guidelines.criteria.map((item, idx) => (
-                  <tr key={`${item.criterion}-${idx}`}>
-                    <td className="criteria-name">{item.criterion}</td>
-                    <td className="criteria-desc">{item.description}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <GuidelinesTable
+              label="Critères de notation"
+              headings={['Critère', 'Description']}
+              rows={guidelines.criteria.map(({ criterion, description }) => [criterion, description])}
+            />
           ) : (
             <p className="empty-text">Aucune table de critères trouvée dans la feuille « Consignes ».</p>
           )}

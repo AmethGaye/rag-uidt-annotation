@@ -1316,6 +1316,10 @@ pre {
   font-size: var(--size-body);
 }
 
+.criteria-table + .criteria-table {
+  margin-top: 16px;
+}
+
 .criteria-table th,
 .criteria-table td {
   border: 1px solid var(--border);
@@ -1324,7 +1328,7 @@ pre {
   vertical-align: top;
 }
 
-.criteria-table th {
+.criteria-table thead th {
   background: var(--bg-subtle);
   font-weight: var(--weight-medium);
 }

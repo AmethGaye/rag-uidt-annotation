@@ -505,7 +505,6 @@ export function WorkbookWorkspace({
         ) : (
           <AnnotationPane
             key={`annotation-${draftKey}`}
-            draftKey={draftKey}
             row={currentRow}
             scoringProps={scoringProps}
             navigation={navigation}

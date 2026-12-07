@@ -8,7 +8,7 @@ import type {
   AnnotationValues,
   ElementReviewRow,
   WorkbookRow,
-  CriterionGuideline,
+  GuidelineRow,
   LoadedWorkbook,
   WorkbookGuidelines,
   WorkbookMeta,
@@ -111,36 +111,35 @@ function buildHeaderMap(sheet: ExcelJS.Worksheet): Map<string, number> {
 function parseConsignes(workbook: ExcelJS.Workbook): WorkbookGuidelines {
   const sheet = workbook.getWorksheet('Consignes');
   if (!sheet) {
-    return { title: '', intro: '', criteria: [] };
+    return { title: '', intro: '', definitions: null, criteria: [] };
   }
 
-  const title = cellValueToString(sheet.getCell('A2').value).trim();
-  const intro = cellValueToString(sheet.getCell('A3').value).trim();
-  const criteria: CriterionGuideline[] = [];
+  const rows: GuidelineRow[] = Array.from({ length: sheet.rowCount }, (_, index) => {
+    const row = sheet.getRow(index + 1);
+    return [cellValueToString(row.getCell(1).value).trim(), cellValueToString(row.getCell(2).value).trim()];
+  });
+  const criteriaHeader = rows.findIndex(([left, right]) =>
+    left.toLowerCase() === 'critère' && right.toLowerCase() === 'description');
+  const definitionsHeader = rows.findIndex(([left, right]) =>
+    /^définitions?\b/i.test(left) && right.toLowerCase() === 'définition');
 
-  let headerRowIdx = -1;
-  for (let r = 1; r <= sheet.rowCount; r++) {
-    const col1 = cellValueToString(sheet.getRow(r).getCell(1).value).trim().toLowerCase();
-    const col2 = cellValueToString(sheet.getRow(r).getCell(2).value).trim().toLowerCase();
-    if (col1 === 'critère' && col2 === 'description') {
-      headerRowIdx = r;
-      break;
-    }
-  }
+  const readRows = (header: number, nextHeader: number): GuidelineRow[] => {
+    if (header < 0) return [];
+    const end = nextHeader > header ? nextHeader : rows.length;
+    return rows.slice(header + 1, end).filter(([left, right]) => left || right);
+  };
+  const definitionHeadings = rows[definitionsHeader];
+  const criteria = readRows(criteriaHeader, definitionsHeader)
+    .map(([criterion, description]) => ({ criterion, description }));
 
-  if (headerRowIdx > 0) {
-    for (let r = headerRowIdx + 1; r <= sheet.rowCount; r++) {
-      const row = sheet.getRow(r);
-      const criterion = cellValueToString(row.getCell(1).value).trim();
-      const description = cellValueToString(row.getCell(2).value).trim();
-      if (criterion || description) {
-        criteria.push({ criterion, description });
-      }
-    }
-  }
-
-  // A header-first Consignes table has no separate title or introduction.
-  return headerRowIdx === 1 ? { title: '', intro: '', criteria } : { title, intro, criteria };
+  // Les classeurs dont les tableaux commencent en haut n’ont pas de préambule.
+  const firstHeader = Math.min(...[criteriaHeader, definitionsHeader].filter((index) => index >= 0));
+  return {
+    title: firstHeader > 1 ? rows[1]?.[0] ?? '' : '',
+    intro: firstHeader > 2 ? rows[2]?.[0] ?? '' : '',
+    definitions: definitionHeadings ? { headings: definitionHeadings, rows: readRows(definitionsHeader, criteriaHeader) } : null,
+    criteria,
+  };
 }
 
 function parseMeta(workbook: ExcelJS.Workbook): WorkbookMeta {

@@ -53,6 +53,7 @@ export function ScoringPanel({
     <>
       <div className="scoring-header">
         <div>
+          {row.schemaId === 'annotation' && <h2 className="panel-card-label">Grille de notation</h2>}
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             {filledCount} / {total} critères renseignés
           </span>

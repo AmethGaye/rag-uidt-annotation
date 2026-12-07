@@ -6,7 +6,7 @@ interface ScoringTabsProps {
   storageKey: string;
   label: string;
   tabsLabel: string;
-  detail: { id: 'answer' | 'element' | 'motif'; label: string; content: ReactNode };
+  detail: { id: 'element' | 'motif'; label: string; content: ReactNode };
   scoring: Omit<ScoringPanelProps, 'children'>;
   scoringIntro?: ReactNode;
   navigation: ReactNode;

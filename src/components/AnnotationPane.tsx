@@ -2,17 +2,15 @@ import { useId, type ReactNode } from 'react';
 import type { AnnotationRow } from '../types/annotation';
 import { ExpectedElementsList } from './ExpectedElementsList';
 import { SafeMarkdown } from './SafeMarkdown';
-import type { ScoringPanelProps } from './ScoringPanel';
-import { ScoringTabs } from './ScoringTabs';
+import { ScoringPanel, type ScoringPanelProps } from './ScoringPanel';
 
 interface AnnotationPaneProps {
   row: AnnotationRow;
-  draftKey: string;
   scoringProps: Omit<ScoringPanelProps, 'row' | 'children'>;
   navigation: ReactNode;
 }
 
-export function AnnotationPane({ row, draftKey, scoringProps, navigation }: AnnotationPaneProps) {
+export function AnnotationPane({ row, scoringProps, navigation }: AnnotationPaneProps) {
   const questionTitleId = useId();
   const answerTitleId = useId();
   const behavior = row.expectedBehavior.trim();
@@ -36,6 +34,13 @@ export function AnnotationPane({ row, draftKey, scoringProps, navigation }: Anno
       </div>
 
       <div className="reference-panels" key={`reference-${row.rowNumber}`}>
+        <article className="panel-card panel-card-llm" aria-labelledby={answerTitleId}>
+          <div className="panel-card-header">
+            <h2 className="panel-card-label" id={answerTitleId}>Réponse à noter (venant de l’IA)</h2>
+          </div>
+          <SafeMarkdown content={row.llmAnswer} emptyPlaceholder="Réponse vide." />
+        </article>
+
         <article className="panel-card" aria-label="Réponse de référence">
           <div className="panel-card-header">
             <h2 className="panel-card-label">Réponse de référence</h2>
@@ -73,25 +78,10 @@ export function AnnotationPane({ row, draftKey, scoringProps, navigation }: Anno
         )}
       </div>
 
-      <ScoringTabs
-        storageKey={draftKey + ':annotation-tab'}
-        label="Panneau d’annotation"
-        tabsLabel="Outils d’annotation"
-        detail={{
-          id: 'answer',
-          label: 'Réponse à noter',
-          content: (
-            <article className="panel-card panel-card-llm" aria-labelledby={answerTitleId}>
-              <div className="panel-card-header">
-                <h2 className="panel-card-label" id={answerTitleId}>Réponse à noter (venant de l’IA)</h2>
-              </div>
-              <SafeMarkdown content={row.llmAnswer} emptyPlaceholder="Réponse vide." />
-            </article>
-          ),
-        }}
-        scoring={{ row, ...scoringProps }}
-        navigation={navigation}
-      />
+      <aside className="scoring-pane" aria-label="Grille de notation">
+        <ScoringPanel row={row} {...scoringProps} />
+        {navigation}
+      </aside>
     </section>
   );
 }

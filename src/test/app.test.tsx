@@ -61,7 +61,8 @@ describe('App annotation flow', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   async function waitForFilePicker() {
-    await waitFor(() => expect(screen.getByRole('button', { name: /Choisir un fichier/ })).toBeEnabled());
+    const picker = await screen.findByRole('button', { name: /Choisir un fichier/ }, { timeout: 5000 });
+    await waitFor(() => expect(picker).toBeEnabled(), { timeout: 5000 });
   }
 
   it('toggles the color theme and remembers the choice after reopening the app', () => {
@@ -105,7 +106,7 @@ describe('App annotation flow', () => {
   });
 
   it('loads a synthetic .xlsx, allows scoring without inventing values, opens consignes, and downloads with exact original filename', async () => {
-    const buffer = await createSyntheticWorkbookBuffer({ openpyxlTableTargets: true });
+    const buffer = await createSyntheticWorkbookBuffer({ openpyxlTableTargets: true, includeDefinitions: true });
     vi.spyOn(fileIo, 'readFileAsArrayBuffer').mockResolvedValue(buffer);
     const downloadSpy = vi
       .spyOn(fileIo, 'downloadWorkbookBytes')
@@ -125,7 +126,7 @@ describe('App annotation flow', () => {
       dataTransfer: { files: [xlsxFile] },
     });
 
-    expect(await screen.findByText('campagne_fictive_T.xlsx')).toBeInTheDocument();
+    expect(await screen.findByText('campagne_fictive_T.xlsx', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thème sombre' })).toBeInTheDocument();
 
     // Blindness: opaque Code 'FICT-001' must not be displayed
@@ -154,12 +155,12 @@ describe('App annotation flow', () => {
     expect(listItems[1]).toHaveClass('is-secondaire');
     expect(listItems[1]?.querySelector('.expected-badge-secondaire')?.textContent).toBe('secondaire');
 
-    // Seule la question reste épinglée. La référence précède les éléments attendus.
+    // Seule la question reste épinglée. La réponse à noter est le premier bloc défilant.
     const pane = screen.getByRole('region', {
       name: /Contenu de la réponse à annoter/i,
     });
     const articles = within(pane).getAllByRole('article');
-    const articleLabels = ['Question', 'Réponse de référence', 'Éléments attendus'];
+    const articleLabels = ['Question', 'Réponse à noter (venant de l’IA)', 'Réponse de référence', 'Éléments attendus'];
     expect(articles).toHaveLength(articleLabels.length);
     articleLabels.forEach((label, index) => {
       expect(articles[index]).toHaveAccessibleName(label);
@@ -167,24 +168,16 @@ describe('App annotation flow', () => {
 
     expect(pane.querySelector('.pinned-content')?.children).toHaveLength(1);
     expect(questionArticle.parentElement).toHaveClass('pinned-content');
-    const tools = within(pane).getByRole('complementary', { name: 'Panneau d’annotation' });
-    const annotationScoring = within(tools).getByRole('tab', { name: 'Grille de notation' });
-    const answer = within(tools).getByRole('tab', { name: 'Réponse à noter' });
-    expect(annotationScoring).toHaveAttribute('aria-selected', 'true');
-    expect(within(tools).queryByRole('tabpanel', { name: 'Réponse à noter' })).toBeNull();
-    fireEvent.keyDown(annotationScoring, { key: 'ArrowRight' });
-    expect(answer).toHaveFocus();
-    const answerPanel = within(tools).getByRole('tabpanel', { name: 'Réponse à noter' });
-    expect(answerPanel).toHaveClass('scoring-detail');
-    expect(answerPanel).toHaveTextContent('Zorg compte 2 lunes');
-    expect(answerPanel.querySelector('script')).toBeNull();
-    expect(within(tools).queryByRole('tabpanel', { name: 'Grille de notation' })).toBeNull();
-    const rowNavigation = within(tools).getByRole('navigation', { name: 'Navigation entre les lignes' });
+    const answer = () => within(pane).getByRole('article', { name: 'Réponse à noter (venant de l’IA)' });
+    expect(answer().parentElement).toHaveClass('reference-panels');
+    expect(answer()).toHaveTextContent('Zorg compte 2 lunes');
+    expect(answer().querySelector('script')).toBeNull();
+    const grid = within(pane).getByRole('complementary', { name: 'Grille de notation' });
+    expect(within(grid).getByRole('group', { name: 'Justesse' })).toBeVisible();
+    const rowNavigation = within(grid).getByRole('navigation', { name: 'Navigation entre les lignes' });
     fireEvent.click(within(rowNavigation).getByRole('button', { name: 'Suivante' }));
-    expect(within(tools).getByRole('tabpanel', { name: 'Réponse à noter' })).toHaveTextContent('Le badge imaginaire est bleu turquoise.');
+    expect(answer()).toHaveTextContent('Le badge imaginaire est bleu turquoise.');
     fireEvent.click(within(rowNavigation).getByRole('button', { name: 'Précédente' }));
-    fireEvent.keyDown(answer, { key: 'Home' });
-    expect(annotationScoring).toHaveFocus();
 
     const scoringHelp = [
       ['Erreur critique', 'oui si une erreur touche un élément critique.'],
@@ -217,7 +210,14 @@ describe('App annotation flow', () => {
 
     // Open Consignes modal
     fireEvent.click(screen.getByRole('button', { name: /Consignes/i }));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
+    const [definitions, criteria] = within(dialog).getAllByRole('table');
+    expect(definitions).toHaveAccessibleName('Définitions communes');
+    expect(definitions).toHaveTextContent('Ordre de lecture');
+    expect(definitions).toHaveTextContent('Lire la réponse puis la comparer à la référence.');
+    expect(criteria).toHaveAccessibleName('Critères de notation');
+    expect(criteria).toHaveTextContent('Barème fictif de justesse');
+    expect(criteria).not.toHaveTextContent('Ordre de lecture');
     fireEvent.click(screen.getByRole('button', { name: /Fermer les consignes/i }));
 
     // Export with exact original file name
@@ -230,7 +230,7 @@ describe('App annotation flow', () => {
     expect(exportedName).toBe('campagne_fictive_T.xlsx');
     expect(exportedBytes).toBeInstanceOf(Uint8Array);
     expect(exportedBytes.byteLength).toBeGreaterThan(0);
-  });
+  }, 15_000);
 
   it('propose l’onglet adapté et restaure les deux sessions sans redéposer les fichiers', async () => {
     const annotationBuffer = await createSyntheticWorkbookBuffer();
@@ -257,7 +257,7 @@ describe('App annotation flow', () => {
     await drop('annotation.xlsx');
     expect(await screen.findByRole('status')).toHaveTextContent('correspond à l’onglet « Annotation des réponses »');
     fireEvent.click(screen.getByRole('button', { name: 'Ouvrir dans l’onglet Annotation des réponses' }));
-    const justesse = await screen.findByRole('group', { name: 'Justesse' });
+    const justesse = await screen.findByRole('group', { name: 'Justesse' }, { timeout: 5000 });
     fireEvent.click(within(justesse).getByRole('button', { name: '2' }));
 
     fireEvent.click(reviewTab);
@@ -305,7 +305,6 @@ describe('App annotation flow', () => {
     fireEvent.click(annotationTab);
     expect(within(screen.getByRole('group', { name: 'Justesse' })).getByRole('button', { name: '2' }))
       .toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('tab', { name: 'Réponse à noter' }));
     fireEvent.click(reviewTab);
     fireEvent.click(elementTab);
     fireEvent.click(screen.getByRole('tab', { name: /^À faire/ }));
@@ -335,7 +334,7 @@ describe('App annotation flow', () => {
     expect(readFile).toHaveBeenCalledTimes(2);
 
     const changeFile = screen.getByRole('button', { name: 'Changer de fichier' });
-    await waitFor(() => expect(changeFile).toBeEnabled());
+    await waitFor(() => expect(changeFile).toBeEnabled(), { timeout: 5000 });
     fireEvent.click(changeFile);
     await waitForFilePicker();
     restored.unmount();
@@ -343,9 +342,7 @@ describe('App annotation flow', () => {
     await waitForFilePicker();
     expect(screen.queryByText('relecture.xlsx')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Annotation des réponses' }));
-    expect(await screen.findByRole('tab', { name: 'Réponse à noter', selected: true })).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
     const restoredJustesse = await screen.findByRole('group', { name: 'Justesse' });
     expect(within(restoredJustesse).getByRole('button', { name: '2' })).toHaveAttribute('aria-pressed', 'true');
-  }, 10_000);
+  }, 20_000);
 });

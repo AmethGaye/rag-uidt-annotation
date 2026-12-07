@@ -19,6 +19,7 @@ describe('xlsxWorkbook reader and exporter', () => {
     expect(loaded.schema.id).toBe('annotation');
     expect(loaded.meta.evaluateur).toBe('T');
     expect(loaded.guidelines.title).toBe('Passe fictive :');
+    expect(loaded.guidelines.definitions).toBeNull();
     expect(loaded.guidelines.criteria.length).toBe(7);
 
     expect(loaded.rows).toHaveLength(2);

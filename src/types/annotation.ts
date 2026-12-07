@@ -83,9 +83,12 @@ export interface CriterionGuideline {
   description: string;
 }
 
+export type GuidelineRow = [string, string];
+
 export interface WorkbookGuidelines {
   title: string;
   intro: string;
+  definitions: { headings: GuidelineRow; rows: GuidelineRow[] } | null;
   criteria: CriterionGuideline[];
 }
 
