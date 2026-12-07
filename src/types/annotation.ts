@@ -71,7 +71,6 @@ export interface WorkbookSchema {
   id: WorkbookSchemaId;
   volet?: ReviewSection;
   label: string;
-  layout: 'comparison' | 'reference-review';
   readOnlyHeaders: Readonly<Record<string, string>>;
   requiredHeaders: readonly string[];
   fields: readonly AnnotationFieldSpec[];

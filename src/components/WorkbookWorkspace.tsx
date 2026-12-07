@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, Clock3, Download, FileSpreadsheet, FolderOpen, Lock } from 'lucide-react';
 import { ConsignesModal } from './ConsignesModal';
-import { ContentComparisonPane } from './ContentComparisonPane';
+import { AnnotationPane } from './AnnotationPane';
 import { FileDropScreen } from './FileDropScreen';
 import { ReferenceReviewPane } from './ReferenceReviewPane';
 import { ResponseSidebar } from './ResponseSidebar';
 import { RowNavigation } from './RowNavigation';
-import { ScoringPanel } from './ScoringPanel';
 import {
   clearRowValues,
   getFieldLockReason,
@@ -486,7 +485,7 @@ export function WorkbookWorkspace({
         </div>
       )}
 
-      <main className="workspace-body" data-layout={workbook.schema.layout}>
+      <main className="workspace-body">
         <ResponseSidebar
           key={`sidebar-${draftKey}`}
           draftKey={draftKey}
@@ -504,12 +503,13 @@ export function WorkbookWorkspace({
             navigation={navigation}
           />
         ) : (
-          <ContentComparisonPane row={currentRow} index={selectedIndex} total={rows.length}>
-            <aside className="scoring-pane" aria-label="Grille de notation">
-              <ScoringPanel row={currentRow} {...scoringProps} />
-              {navigation}
-            </aside>
-          </ContentComparisonPane>
+          <AnnotationPane
+            key={`annotation-${draftKey}`}
+            draftKey={draftKey}
+            row={currentRow}
+            scoringProps={scoringProps}
+            navigation={navigation}
+          />
         )}
       </main>
 

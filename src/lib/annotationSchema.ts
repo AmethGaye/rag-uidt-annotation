@@ -142,7 +142,6 @@ export const WORKBOOK_SCHEMAS: Record<WorkbookSchemaId, WorkbookSchema> = {
   annotation: {
     id: 'annotation',
     label: 'Annotation des réponses',
-    layout: 'comparison',
     readOnlyHeaders: {
       ...COMMON_HEADERS,
       llmAnswer: 'Réponse à noter (venant du LLM)',
@@ -161,7 +160,6 @@ export const WORKBOOK_SCHEMAS: Record<WorkbookSchemaId, WorkbookSchema> = {
   relecture: {
     id: 'relecture',
     label: 'Relecture des références',
-    layout: 'reference-review',
     readOnlyHeaders: SOURCE_HEADERS,
     requiredHeaders: [COMMON_HEADERS.questionText, 'Élément à vérifier', 'Citation', 'Question'],
     fields: REVIEW_FIELDS,

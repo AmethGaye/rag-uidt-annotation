@@ -1,11 +1,11 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 import type { ElementReviewRow, QuestionReviewRow, ReferenceReviewRow } from '../types/annotation';
 import { ExpectedElementsList } from './ExpectedElementsList';
 import { SafeMarkdown } from './SafeMarkdown';
-import { ScoringPanel, type ScoringPanelProps } from './ScoringPanel';
+import type { ScoringPanelProps } from './ScoringPanel';
+import { ScoringTabs } from './ScoringTabs';
 import { ReviewCitation } from './ReviewCitation';
-import { readLocal, writeLocal } from '../lib/workspaceDraft';
 
 const BEHAVIORS = new Map([
   ['repondre', 'Répondre'],
@@ -17,8 +17,6 @@ const BEHAVIORS = new Map([
   ['orienter', 'Orienter vers le bon service'],
 ]);
 
-type ReviewTab = 'notation' | 'element' | 'motif';
-
 interface ReferenceReviewPaneProps {
   draftKey: string;
   row: ReferenceReviewRow;
@@ -29,45 +27,8 @@ interface ReferenceReviewPaneProps {
 export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }: ReferenceReviewPaneProps) {
   const isQuestion = row.volet === 'questions';
   const questionBadge = isQuestion ? row.questionId : row.code || row.questionId;
-  const detailTab = isQuestion ? 'motif' : 'element';
-  const tabs = [
-    { id: 'notation', label: 'Grille de notation' },
-    { id: detailTab, label: isQuestion ? 'Pourquoi cette question' : 'Élément à vérifier' },
-  ] as const;
-  const tabKey = draftKey + ':review-tab';
-  const [activeTab, setActiveTab] = useState<ReviewTab>(() =>
-    readLocal(tabKey) === detailTab ? detailTab : 'notation',
-  );
-  const sourceVisible = activeTab === detailTab;
-  const selectTab = (next: ReviewTab) => {
-    setActiveTab(next);
-    writeLocal(tabKey, next);
-  };
   const questionTitleId = useId();
-  const tabPrefix = useId();
   const behaviors = row.expectedBehavior.split(',').map((code) => code.trim()).filter(Boolean);
-
-  const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, tab: ReviewTab) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    let next: ReviewTab;
-    switch (event.key) {
-      case 'ArrowLeft':
-      case 'ArrowRight':
-        next = tab === 'notation' ? detailTab : 'notation';
-        break;
-      case 'Home':
-        next = 'notation';
-        break;
-      case 'End':
-        next = detailTab;
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    selectTab(next);
-    document.getElementById(tabPrefix + '-tab-' + next)?.focus();
-  };
 
   const expectedCard = (
     <article className="panel-card panel-card-expected" aria-label="Éléments attendus">
@@ -79,7 +40,7 @@ export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }:
     <section className="content-pane" aria-label="Contenu de la relecture">
       <div className="pinned-content" key={`pinned-${row.rowNumber}`}>
         <article className="panel-card" aria-labelledby={questionTitleId}>
-          <div className="panel-card-header review-question-header">
+          <div className="panel-card-header question-card-header">
             <div className="item-header-meta">
               <h2 className="panel-card-label" id={questionTitleId}>Question</h2>
               {questionBadge && <span className="badge">{questionBadge}</span>}
@@ -120,50 +81,17 @@ export function ReferenceReviewPane({ draftKey, row, scoringProps, navigation }:
           </article>
         )}
       </div>
-      <aside className="scoring-pane" aria-label="Panneau de relecture">
-        <div className="workspace-tabs review-tabs" role="tablist" aria-label="Outils de relecture">
-          {tabs.map(({ id, label }) => (
-            <button
-              key={id}
-              id={tabPrefix + '-tab-' + id}
-              type="button"
-              role="tab"
-              className="workspace-tab"
-              aria-selected={activeTab === id}
-              aria-controls={tabPrefix + '-panel-' + id}
-              tabIndex={activeTab === id ? 0 : -1}
-              onClick={() => selectTab(id)}
-              onKeyDown={(event) => handleTabKey(event, id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div
-          className="review-tabpanel review-scoring"
-          id={tabPrefix + '-panel-notation'}
-          role="tabpanel"
-          aria-labelledby={tabPrefix + '-tab-notation'}
-          hidden={activeTab !== 'notation'}
-          tabIndex={0}
-        >
-          <ScoringPanel row={row} {...scoringProps}>
-            {row.volet === 'elements' && !sourceVisible && <ReviewCitation key={row.rowNumber} row={row} />}
-          </ScoringPanel>
-        </div>
-        <div
-          key={row.rowNumber}
-          className="review-tabpanel review-element"
-          id={tabPrefix + '-panel-' + detailTab}
-          role="tabpanel"
-          aria-labelledby={tabPrefix + '-tab-' + detailTab}
-          hidden={!sourceVisible}
-          tabIndex={0}
-        >
-          {isQuestion ? <QuestionSelection row={row} /> : <ReviewSource row={row} />}
-        </div>
-        {navigation}
-      </aside>
+      <ScoringTabs
+        storageKey={draftKey + ':review-tab'}
+        label="Panneau de relecture"
+        tabsLabel="Outils de relecture"
+        detail={isQuestion
+          ? { id: 'motif', label: 'Pourquoi cette question', content: <QuestionSelection row={row} /> }
+          : { id: 'element', label: 'Élément à vérifier', content: <ReviewSource row={row} /> }}
+        scoring={{ row, ...scoringProps }}
+        scoringIntro={row.volet === 'elements' && <ReviewCitation key={row.rowNumber} row={row} />}
+        navigation={navigation}
+      />
     </section>
   );
 }

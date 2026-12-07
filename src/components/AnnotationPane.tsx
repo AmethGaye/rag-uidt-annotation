@@ -1,0 +1,97 @@
+import { useId, type ReactNode } from 'react';
+import type { AnnotationRow } from '../types/annotation';
+import { ExpectedElementsList } from './ExpectedElementsList';
+import { SafeMarkdown } from './SafeMarkdown';
+import type { ScoringPanelProps } from './ScoringPanel';
+import { ScoringTabs } from './ScoringTabs';
+
+interface AnnotationPaneProps {
+  row: AnnotationRow;
+  draftKey: string;
+  scoringProps: Omit<ScoringPanelProps, 'row' | 'children'>;
+  navigation: ReactNode;
+}
+
+export function AnnotationPane({ row, draftKey, scoringProps, navigation }: AnnotationPaneProps) {
+  const questionTitleId = useId();
+  const answerTitleId = useId();
+  const behavior = row.expectedBehavior.trim();
+
+  return (
+    <section className="content-pane" aria-label="Contenu de la réponse à annoter">
+      <div className="pinned-content" key={`pinned-${row.rowNumber}`}>
+        <article className="panel-card" aria-labelledby={questionTitleId}>
+          <div className="panel-card-header question-card-header">
+            <div className="item-header-meta">
+              <h2 className="panel-card-label" id={questionTitleId}>Question</h2>
+              {row.questionId && <span className="badge">{row.questionId}</span>}
+              {row.role && <span className="badge">Rôle : {row.role}</span>}
+            </div>
+            {behavior && <span className="badge badge-accent">Comportement attendu : {behavior}</span>}
+          </div>
+          <div className="pinned-text" role="group" aria-labelledby={questionTitleId} tabIndex={0}>
+            <SafeMarkdown content={row.questionText} />
+          </div>
+        </article>
+      </div>
+
+      <div className="reference-panels" key={`reference-${row.rowNumber}`}>
+        <article className="panel-card" aria-label="Réponse de référence">
+          <div className="panel-card-header">
+            <h2 className="panel-card-label">Réponse de référence</h2>
+          </div>
+          <SafeMarkdown content={row.referenceAnswer} emptyPlaceholder="Aucune référence renseignée." />
+          {row.context.trim() && (
+            <div className="reference-context">
+              <h3 className="panel-card-label">Contexte</h3>
+              <SafeMarkdown content={row.context} />
+            </div>
+          )}
+        </article>
+
+        <article className="panel-card panel-card-expected" aria-label="Éléments attendus">
+          <div className="panel-card-header">
+            <h2 className="panel-card-label">Éléments attendus</h2>
+            {row.expectedElementsCount !== null && (
+              <span className="badge badge-accent">Attendus : {row.expectedElementsCount}</span>
+            )}
+          </div>
+          <ExpectedElementsList content={row.expectedElements} />
+        </article>
+
+        {row.missingCorpusPart.trim() && (
+          <article
+            className="panel-card"
+            aria-label="Partie absente du corpus"
+            style={{ borderColor: 'var(--warning-border)' }}
+          >
+            <div className="panel-card-header">
+              <h2 className="panel-card-label" style={{ color: 'var(--warning)' }}>Partie absente du corpus</h2>
+            </div>
+            <SafeMarkdown content={row.missingCorpusPart} />
+          </article>
+        )}
+      </div>
+
+      <ScoringTabs
+        storageKey={draftKey + ':annotation-tab'}
+        label="Panneau d’annotation"
+        tabsLabel="Outils d’annotation"
+        detail={{
+          id: 'answer',
+          label: 'Réponse à noter',
+          content: (
+            <article className="panel-card panel-card-llm" aria-labelledby={answerTitleId}>
+              <div className="panel-card-header">
+                <h2 className="panel-card-label" id={answerTitleId}>Réponse à noter (venant de l’IA)</h2>
+              </div>
+              <SafeMarkdown content={row.llmAnswer} emptyPlaceholder="Réponse vide." />
+            </article>
+          ),
+        }}
+        scoring={{ row, ...scoringProps }}
+        navigation={navigation}
+      />
+    </section>
+  );
+}

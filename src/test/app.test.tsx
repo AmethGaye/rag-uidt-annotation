@@ -127,7 +127,6 @@ describe('App annotation flow', () => {
 
     expect(await screen.findByText('campagne_fictive_T.xlsx')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thème sombre' })).toBeInTheDocument();
-    expect(screen.getByText(/Réponse 1 \/ 2/i)).toBeInTheDocument();
 
     // Blindness: opaque Code 'FICT-001' must not be displayed
     expect(screen.queryByText('FICT-001')).not.toBeInTheDocument();
@@ -137,11 +136,13 @@ describe('App annotation flow', () => {
     expect(questionArticle).toHaveTextContent('Question');
     expect(questionArticle).not.toHaveTextContent(/Texte de la question/i);
     expect(questionArticle).toHaveTextContent(/Comportement attendu : Répondre directement/i);
+    expect(within(questionArticle).getByText('QF01')).toBeVisible();
+    expect(within(questionArticle).getByText('Rôle : membre')).toBeVisible();
 
     const refArticle = screen.getByRole('article', { name: 'Réponse de référence' });
     expect(refArticle).toHaveTextContent(/Extrait fictif : Zorg est entourée/i);
     expect(refArticle.querySelector('.reference-context')).not.toBeNull();
-    expect(screen.getByText("Réponse à noter (venant de l'IA)")).toBeInTheDocument();
+    expect(within(refArticle).getByRole('heading', { name: 'Contexte' })).toBeVisible();
 
     const expectedList = screen.getByRole('list', {
       name: /Liste des éléments attendus/i,
@@ -153,24 +154,37 @@ describe('App annotation flow', () => {
     expect(listItems[1]).toHaveClass('is-secondaire');
     expect(listItems[1]?.querySelector('.expected-badge-secondaire')?.textContent).toBe('secondaire');
 
-    // Verify vertical order: Question -> Réponse à noter (venant de l'IA) -> Éléments attendus -> Réponse de référence
+    // Seule la question reste épinglée. La référence précède les éléments attendus.
     const pane = screen.getByRole('region', {
       name: /Contenu de la réponse à annoter/i,
     });
     const articles = within(pane).getAllByRole('article');
-    const articleLabels = [
-      'Question',
-      "Réponse à noter (venant de l'IA)",
-      'Éléments attendus',
-      'Réponse de référence',
-    ];
+    const articleLabels = ['Question', 'Réponse de référence', 'Éléments attendus'];
     expect(articles).toHaveLength(articleLabels.length);
     articleLabels.forEach((label, index) => {
       expect(articles[index]).toHaveAccessibleName(label);
     });
 
-    // Raw HTML in LLM answer is not rendered as DOM element
-    expect(document.querySelector('script')).toBeNull();
+    expect(pane.querySelector('.pinned-content')?.children).toHaveLength(1);
+    expect(questionArticle.parentElement).toHaveClass('pinned-content');
+    const tools = within(pane).getByRole('complementary', { name: 'Panneau d’annotation' });
+    const annotationScoring = within(tools).getByRole('tab', { name: 'Grille de notation' });
+    const answer = within(tools).getByRole('tab', { name: 'Réponse à noter' });
+    expect(annotationScoring).toHaveAttribute('aria-selected', 'true');
+    expect(within(tools).queryByRole('tabpanel', { name: 'Réponse à noter' })).toBeNull();
+    fireEvent.keyDown(annotationScoring, { key: 'ArrowRight' });
+    expect(answer).toHaveFocus();
+    const answerPanel = within(tools).getByRole('tabpanel', { name: 'Réponse à noter' });
+    expect(answerPanel).toHaveClass('scoring-detail');
+    expect(answerPanel).toHaveTextContent('Zorg compte 2 lunes');
+    expect(answerPanel.querySelector('script')).toBeNull();
+    expect(within(tools).queryByRole('tabpanel', { name: 'Grille de notation' })).toBeNull();
+    const rowNavigation = within(tools).getByRole('navigation', { name: 'Navigation entre les lignes' });
+    fireEvent.click(within(rowNavigation).getByRole('button', { name: 'Suivante' }));
+    expect(within(tools).getByRole('tabpanel', { name: 'Réponse à noter' })).toHaveTextContent('Le badge imaginaire est bleu turquoise.');
+    fireEvent.click(within(rowNavigation).getByRole('button', { name: 'Précédente' }));
+    fireEvent.keyDown(answer, { key: 'Home' });
+    expect(annotationScoring).toHaveFocus();
 
     const scoringHelp = [
       ['Erreur critique', 'oui si une erreur touche un élément critique.'],
@@ -291,6 +305,7 @@ describe('App annotation flow', () => {
     fireEvent.click(annotationTab);
     expect(within(screen.getByRole('group', { name: 'Justesse' })).getByRole('button', { name: '2' }))
       .toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Réponse à noter' }));
     fireEvent.click(reviewTab);
     fireEvent.click(elementTab);
     fireEvent.click(screen.getByRole('tab', { name: /^À faire/ }));
@@ -328,6 +343,8 @@ describe('App annotation flow', () => {
     await waitForFilePicker();
     expect(screen.queryByText('relecture.xlsx')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Annotation des réponses' }));
+    expect(await screen.findByRole('tab', { name: 'Réponse à noter', selected: true })).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Grille de notation' }));
     const restoredJustesse = await screen.findByRole('group', { name: 'Justesse' });
     expect(within(restoredJustesse).getByRole('button', { name: '2' })).toHaveAttribute('aria-pressed', 'true');
   }, 10_000);
