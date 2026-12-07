@@ -173,6 +173,19 @@ describe('App annotation flow', () => {
     expect(answer()).toHaveTextContent('Zorg compte 2 lunes');
     expect(answer().querySelector('script')).toBeNull();
     const grid = within(pane).getByRole('complementary', { name: 'Grille de notation' });
+    expect(
+      Array.from(grid.querySelectorAll('.score-field-label')).map((el) => el.textContent),
+    ).toEqual([
+      'Comportement',
+      'Éléments attendus présents et exacts',
+      'Au moins une affirmation fausse',
+      'Erreur critique',
+      'Justesse',
+      'Temporalité',
+      'Bon service',
+      'Clarté',
+      'Fuite interne',
+    ]);
     expect(within(grid).getByRole('group', { name: 'Justesse' })).toBeVisible();
     const rowNavigation = within(grid).getByRole('navigation', { name: 'Navigation entre les lignes' });
     fireEvent.click(within(rowNavigation).getByRole('button', { name: 'Suivante' }));

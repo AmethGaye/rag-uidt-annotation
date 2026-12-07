@@ -9,34 +9,16 @@ import type {
 
 export const ANNOTATION_FIELD_DEFAULTS: AnnotationFieldSpec[] = [
   {
-    key: 'elementsPresents',
-    header: 'Éléments attendus présents et exacts',
-    kind: 'integer',
-    min: 0,
-  },
-  {
-    key: 'justesse',
-    header: 'Justesse',
-    kind: 'choice',
-    options: ['0', '1', '2', '3', 'NA'],
-  },
-  {
     key: 'comportement',
     header: 'Comportement',
     kind: 'choice',
     options: ['0', '1', '2'],
   },
   {
-    key: 'temporalite',
-    header: 'Temporalité',
-    kind: 'choice',
-    options: ['0', '1', '2', 'NA'],
-  },
-  {
-    key: 'clarte',
-    header: 'Clarté',
-    kind: 'choice',
-    options: ['0', '1', '2', '3'],
+    key: 'elementsPresents',
+    header: 'Éléments attendus présents et exacts',
+    kind: 'integer',
+    min: 0,
   },
   {
     key: 'affirmationFausse',
@@ -51,10 +33,28 @@ export const ANNOTATION_FIELD_DEFAULTS: AnnotationFieldSpec[] = [
     options: ['oui', 'non'],
   },
   {
+    key: 'justesse',
+    header: 'Justesse',
+    kind: 'choice',
+    options: ['0', '1', '2', '3', 'NA'],
+  },
+  {
+    key: 'temporalite',
+    header: 'Temporalité',
+    kind: 'choice',
+    options: ['0', '1', '2', 'NA'],
+  },
+  {
     key: 'bonService',
     header: 'Bon service',
     kind: 'choice',
     options: ['oui', 'non', 'NA'],
+  },
+  {
+    key: 'clarte',
+    header: 'Clarté',
+    kind: 'choice',
+    options: ['0', '1', '2', '3'],
   },
   {
     key: 'fuiteInterne',
