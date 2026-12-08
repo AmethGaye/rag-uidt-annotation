@@ -186,6 +186,19 @@ export const DISAGREEMENTS: WorkbookSchema = {
   ],
 };
 
+export const NA_REVISION: WorkbookSchema = {
+  ...WORKBOOK_SCHEMAS.annotation,
+  label: 'Révision des justesses NA',
+  readOnlyHeaders: { ...WORKBOOK_SCHEMAS.annotation.readOnlyHeaders, previousScore: 'Justesse actuelle (A)', previousCount: 'Éléments présents actuels (A)', previousTime: 'Temporalité actuelle (A)' },
+  requiredHeaders: [...WORKBOOK_SCHEMAS.annotation.requiredHeaders, 'Justesse retenue', 'Éléments présents retenus', 'Temporalité retenue', 'Commentaire'],
+  fields: [
+    { key: 'retainedScore', header: 'Justesse retenue', kind: 'choice', options: ['0','1','2','3','NA'] },
+    { key: 'elementsPresents', header: 'Éléments présents retenus', kind: 'integer', min: 0 },
+    { key: 'retainedTime', header: 'Temporalité retenue', kind: 'choice', options: ['0','1','2','NA'] },
+    { key: 'comment', header: 'Commentaire', kind: 'text' },
+  ],
+};
+
 const PASS2_HEADERS = {
   questionText: COMMON_HEADERS.questionText,
   llmAnswer: 'Réponse (avec ses marques)',
@@ -244,6 +257,7 @@ export const REVIEW_SECTIONS: Record<ReviewSection, WorkbookSchema> = {
 };
 
 function rowSchema(row: WorkbookRow): WorkbookSchema {
+  if (row.schemaId === 'annotation' && 'retainedScore' in row.initialValues) return NA_REVISION;
   if (row.schemaId === 'annotation' && row.disagreement) return DISAGREEMENTS;
   if (row.schemaId === 'annotation' && row.pass2Evidence) return ANNOTATION_PASS_2;
   return row.schemaId === 'relecture' && row.volet !== 'legacy'
@@ -268,7 +282,7 @@ export type RowCompletionStatus = 'empty' | 'partial' | 'complete' | 'warning';
 
 function countedFields(row: WorkbookRow) {
   const schema = rowSchema(row);
-  return schema.fields.filter(({ kind, key }) => kind !== 'text' && key in row.initialValues &&
+  return schema.fields.filter(({ kind, key }) => (kind !== 'text' || schema === NA_REVISION) && key in row.initialValues &&
     (!schema.volet || !schema.lockReason(row, key)));
 }
 

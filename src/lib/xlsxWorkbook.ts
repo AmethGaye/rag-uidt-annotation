@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { ANNOTATION_PASS_2, DISAGREEMENTS, getFieldLockReason, REVIEW_SECTIONS, WORKBOOK_SCHEMAS } from './annotationSchema';
+import { ANNOTATION_PASS_2, DISAGREEMENTS, NA_REVISION, getFieldLockReason, REVIEW_SECTIONS, WORKBOOK_SCHEMAS } from './annotationSchema';
 import { parseExpectedElements } from './expectedElements';
 import { patchReviewWorksheet } from './reviewExport';
 import type {
@@ -118,6 +118,9 @@ function parseConsignes(workbook: ExcelJS.Workbook): WorkbookGuidelines {
     const row = sheet.getRow(index + 1);
     return [cellValueToString(row.getCell(1).value).trim(), cellValueToString(row.getCell(2).value).trim()];
   });
+  if (sheet.columnCount === 1 && workbook.getWorksheet('Relecture')) {
+    return { title: rows[0]?.[0] ?? '', intro: rows.slice(1).map(([line]) => line).join('\n\n'), definitions: null, criteria: [] };
+  }
   const criteriaHeader = rows.findIndex(([left, right]) =>
     left.toLowerCase() === 'critère' && right.toLowerCase() === 'description');
   const definitionsHeader = rows.findIndex(([left, right]) =>
@@ -210,7 +213,7 @@ export async function loadAnnotationWorkbook(
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(normalizedBuffer);
 
-  const notationSheet = workbook.getWorksheet('Notation');
+  const notationSheet = workbook.getWorksheet('Notation') ?? workbook.getWorksheet('Relecture');
   if (!notationSheet) {
     throw new Error(
       'Feuille « Notation » introuvable. Ce fichier ne correspond pas au format uidt-rag annotations.',
@@ -219,7 +222,7 @@ export async function loadAnnotationWorkbook(
 
   const headerMap = buildHeaderMap(notationSheet);
   const meta = parseMeta(workbook);
-  const schema = selectSchema(meta, headerMap);
+  const schema = notationSheet.name === 'Relecture' ? NA_REVISION : selectSchema(meta, headerMap);
 
   const missingHeaders = schema.requiredHeaders.filter((header) => !headerMap.has(header));
   if (schema.id === 'relecture') {
@@ -256,7 +259,9 @@ export async function loadAnnotationWorkbook(
       expectedElements: readText('expectedElements'),
       expectedBehavior: readText('expectedBehavior'),
       missingCorpusPart: readText('missingCorpusPart'),
-      context: readText('context'),
+      context: schema === NA_REVISION
+        ? `Notes actuelles de A · Justesse : ${readText('previousScore')} · Éléments présents : ${readText('previousCount')} · Temporalité : ${readText('previousTime')}`
+        : readText('context'),
     };
     const llmAnswer = readText('llmAnswer');
     const element = readText('element');
@@ -440,7 +445,7 @@ export async function exportAnnotationWorkbook(
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(normalizedBuffer);
 
-  const notationSheet = workbook.getWorksheet('Notation');
+  const notationSheet = workbook.getWorksheet('Notation') ?? workbook.getWorksheet('Relecture');
   if (!notationSheet) {
     throw new Error('Feuille « Notation » introuvable lors de l’export.');
   }
