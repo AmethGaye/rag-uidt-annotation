@@ -34,6 +34,7 @@ export interface AnnotationRow extends BaseWorkbookRow {
   expectedElementsCount: number | null;
   role: string;
   pass2Evidence?: { citationMap: string; excerpts: string };
+  disagreement?: { field: string; noteA: string; noteB: string; resolution: string; code: string };
 }
 
 export type ReviewSection = 'elements' | 'questions';

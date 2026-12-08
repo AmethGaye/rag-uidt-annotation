@@ -15,6 +15,7 @@ export function AnnotationPane({ row, scoringProps, navigation }: AnnotationPane
   const answerTitleId = useId();
   const behavior = row.expectedBehavior.trim();
   const evidence = row.pass2Evidence;
+  const disagreement = row.disagreement;
 
   return (
     <section className="content-pane" aria-label="Contenu de la réponse à annoter">
@@ -37,10 +38,24 @@ export function AnnotationPane({ row, scoringProps, navigation }: AnnotationPane
       <div className="reference-panels" key={`reference-${row.rowNumber}`}>
         <article className="panel-card panel-card-llm" aria-labelledby={answerTitleId}>
           <div className="panel-card-header">
-            <h2 className="panel-card-label" id={answerTitleId}>Réponse à noter (venant de l’IA)</h2>
+            <h2 className="panel-card-label" id={answerTitleId}>{disagreement ? 'Réponse notée' : 'Réponse à noter (venant de l’IA)'}</h2>
           </div>
           <SafeMarkdown content={row.llmAnswer} emptyPlaceholder="Réponse vide." />
         </article>
+
+        {disagreement && (
+          <article className="panel-card" aria-label="Désaccord">
+            <div className="panel-card-header">
+              <h2 className="panel-card-label">Désaccord sur {disagreement.field}</h2>
+              {disagreement.code && <span className="badge">{disagreement.code}</span>}
+            </div>
+            <div className="item-header-meta">
+              <span className="badge">Note de A : {disagreement.noteA || '—'}</span>
+              <span className="badge">Note de B : {disagreement.noteB || '—'}</span>
+            </div>
+            <p>Résolution : {disagreement.resolution || '—'}</p>
+          </article>
+        )}
 
         {evidence ? (
           [

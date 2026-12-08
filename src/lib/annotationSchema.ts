@@ -170,6 +170,22 @@ export const WORKBOOK_SCHEMAS: Record<WorkbookSchemaId, WorkbookSchema> = {
   },
 };
 
+const disagreementHeaders = {
+  questionText: COMMON_HEADERS.questionText, llmAnswer: 'Réponse notée',
+  field: 'Champ', noteA: 'Note de A', noteB: 'Note de B', resolution: 'Résolution',
+};
+
+export const DISAGREEMENTS: WorkbookSchema = {
+  ...WORKBOOK_SCHEMAS.annotation,
+  label: 'Désaccords',
+  readOnlyHeaders: { ...COMMON_HEADERS, ...disagreementHeaders, code: 'Code', role: 'Rôle' },
+  requiredHeaders: [...Object.values(disagreementHeaders), 'Valeur retenue', 'Commentaire'],
+  fields: [
+    { key: 'retained', header: 'Valeur retenue', kind: 'choice', options: ['0', '1', '2', '3', 'NA', 'oui', 'non'] },
+    { key: 'comment', header: 'Commentaire', kind: 'text' },
+  ],
+};
+
 const PASS2_HEADERS = {
   questionText: COMMON_HEADERS.questionText,
   llmAnswer: 'Réponse (avec ses marques)',
@@ -228,6 +244,7 @@ export const REVIEW_SECTIONS: Record<ReviewSection, WorkbookSchema> = {
 };
 
 function rowSchema(row: WorkbookRow): WorkbookSchema {
+  if (row.schemaId === 'annotation' && row.disagreement) return DISAGREEMENTS;
   if (row.schemaId === 'annotation' && row.pass2Evidence) return ANNOTATION_PASS_2;
   return row.schemaId === 'relecture' && row.volet !== 'legacy'
     ? REVIEW_SECTIONS[row.volet] : WORKBOOK_SCHEMAS[row.schemaId];

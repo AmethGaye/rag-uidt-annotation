@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { ANNOTATION_PASS_2, getFieldLockReason, REVIEW_SECTIONS, WORKBOOK_SCHEMAS } from './annotationSchema';
+import { ANNOTATION_PASS_2, DISAGREEMENTS, getFieldLockReason, REVIEW_SECTIONS, WORKBOOK_SCHEMAS } from './annotationSchema';
 import { parseExpectedElements } from './expectedElements';
 import { patchReviewWorksheet } from './reviewExport';
 import type {
@@ -281,6 +281,9 @@ export async function loadAnnotationWorkbook(
         llmAnswer,
         expectedElementsCount: parseIntegerCell(read('expectedElementsCount')),
         role: readText('role'),
+        ...(schema === DISAGREEMENTS && {
+          disagreement: { field: readText('field'), noteA: readText('noteA'), noteB: readText('noteB'), resolution: readText('resolution'), code },
+        }),
         ...(schema.annotationPass === 2 && {
           pass2Evidence: { citationMap: readText('citationMap'), excerpts: readText('excerpts') },
         }),
@@ -381,6 +384,7 @@ function numberLegacyElements(rows: WorkbookRow[]) {
 }
 
 function selectSchema(meta: WorkbookMeta, headers: Map<string, number>): WorkbookSchema {
+  if (meta.type?.trim().toLowerCase() === 'desaccords') return DISAGREEMENTS;
   const pass = meta.passe?.toLowerCase();
   if (pass === '1') return WORKBOOK_SCHEMAS.annotation;
   if (pass === '2') {
@@ -395,7 +399,7 @@ function selectSchema(meta: WorkbookMeta, headers: Map<string, number>): Workboo
     throw new Error(`Volet de relecture inconnu dans la feuille « meta » : ${meta.volet}.`);
   }
 
-  const matches = [...Object.values(WORKBOOK_SCHEMAS), ANNOTATION_PASS_2].filter((schema) =>
+  const matches = [...Object.values(WORKBOOK_SCHEMAS), ANNOTATION_PASS_2, DISAGREEMENTS].filter((schema) =>
     schema.requiredHeaders.every((header) => headers.has(header)) &&
     schema.fields.some(({ header }) => headers.has(header)),
   );
